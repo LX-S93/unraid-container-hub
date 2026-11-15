@@ -2,8 +2,8 @@
 <!DOCTYPE PLUGIN [
 <!ENTITY name      "container.hub">
 <!ENTITY author    "LX-S93">
-<!ENTITY version   "2026.11.06.5">
-<!ENTITY md5       "11d3aa2a1dda5cdc443bf2b89c91026a">
+<!ENTITY version   "2026.11.15">
+<!ENTITY md5       "a0a9eb32589dbd0161d1f428e22ccbbe">
 <!ENTITY github    "LX-S93/unraid-container-hub">
 <!ENTITY gitURL    "https://raw.githubusercontent.com/&github;/main">
 <!ENTITY pluginURL "&gitURL;/&name;.plg">
@@ -13,6 +13,9 @@
 <PLUGIN name="&name;" author="&author;" version="&version;" pluginURL="&pluginURL;" support="https://github.com/&github;/issues" project="https://github.com/&github;" min="7.0.0" icon="cubes" launch="Docker">
 
 <CHANGES>
+### 2026.11.15
+- Force update is visible without Advanced view: under the image tag in the list, in the details panel and for selected containers
+- Asks for confirmation first, then runs Unraid's own update (pull again and recreate)
 ### 2026.11.06.5
 - Container Hub now lives inside the Docker tab instead of its own CONTAINERS tab
 - The classic container list stays one click away ("Classic view" / "Container Hub" in the title bar)

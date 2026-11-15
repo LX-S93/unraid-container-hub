@@ -217,6 +217,9 @@
     return '<svg class="ch-spark" width="' + w + '" height="' + hgt + '" viewBox="0 0 ' + w + ' ' + hgt + '" preserveAspectRatio="none" aria-hidden="true"><polyline points="' + pts + '" fill="none" stroke="var(--info)" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>';
   }
 
+  // Unraid offers "force update" only for template-managed containers (Advanced view on the Docker tab)
+  function canForce(c) { return c.managed === 'dockerman' && !!c.template; }
+
   function row(c) {
     var st = status(c), s = S.stats[c.name], m = memOf(c), ip = primaryIp(c);
     var net = c.netmode.indexOf('container:') === 0 ? '→ ' + c.netmode.slice(10) : c.netmode;
@@ -229,7 +232,8 @@
       '<td class="c-net ch-mono">' + esc(net) + (ip ? '<span class="ch-sub">' + esc(ip) + '</span>' : '') + '</td>' +
       '<td class="c-upd">' + (c.update
         ? '<button type="button" class="ch-updbtn" data-act="update" data-n="' + esc(c.name) + '" title="Install the new image for ' + esc(tagOf(c.image)) + '">' + I.up + ' Update</button>'
-        : '<span class="ch-muted ch-mono" title="Image tag">' + esc(tagOf(c.image)) + '</span>') + '</td>' +
+        : '<span class="ch-muted ch-mono" title="Image tag">' + esc(tagOf(c.image)) + '</span>' +
+          (canForce(c) ? '<button type="button" class="ch-forcebtn" data-act="force" data-n="' + esc(c.name) + '" title="Pull ' + esc(tagOf(c.image)) + ' again and recreate the container">' + I.restart + ' Force update</button>' : '')) + '</td>' +
       '<td class="c-act">' +
         (c.running ? '<button type="button" class="ch-ibtn" data-act="do" data-a="stop" data-n="' + esc(c.name) + '" aria-label="Stop ' + esc(c.name) + '" title="Stop">' + I.stop + '</button>'
                    : '<button type="button" class="ch-ibtn" data-act="do" data-a="start" data-n="' + esc(c.name) + '" aria-label="Start ' + esc(c.name) + '" title="Start">' + I.play + '</button>') +
@@ -271,6 +275,7 @@
       '<button type="button" class="ch-btn sm" data-act="bulk" data-a="stop">Stop</button>' +
       '<button type="button" class="ch-btn sm" data-act="bulk" data-a="restart">Restart</button>' +
       '<button type="button" class="ch-btn sm upd" data-act="bulk" data-a="update">Update</button>' +
+      '<button type="button" class="ch-btn sm" data-act="bulk" data-a="force" title="Pull the image again and recreate, even without a newer version">Force update</button>' +
       '<button type="button" class="ch-btn sm" data-act="uncheck">Clear</button></span>' : '';
     var sk = S.sort[0], sd = S.sort[1];
     function th(k, label, cls) { return '<th class="sort ' + cls + '" data-act="sort" data-k="' + k + '" aria-sort="' + (sk === k ? (sd > 0 ? 'ascending' : 'descending') : 'none') + '">' + label + (sk === k ? (sd > 0 ? ' ▲' : ' ▼') : '') + '</th>'; }
@@ -409,7 +414,7 @@
       : btn('do', 'start', I.play + ' Start')) +
       (c.url && c.running ? '<a class="ch-btn sm" href="' + esc(c.url) + '" target="_blank" rel="noopener">' + I.ext + ' WebUI</a>' : '') +
       (c.template ? btn('edit', '', I.edit + ' Edit') : '') +
-      (c.update ? btn('update', '', I.up + ' Update to newest ' + esc(tagOf(c.image)), 'upd') : '');
+      (c.update ? btn('update', '', I.up + ' Update to newest ' + esc(tagOf(c.image)), 'upd') : (canForce(c) ? btn('force', '', I.restart + ' Force update') : ''));
 
     // the console tab keeps its iframe alive across re-renders
     if (!open && S.tab === 'console' && S.consoleFor === c.name && $('#ch-console').length) {
@@ -555,6 +560,16 @@
     if (typeof window.openDocker !== 'function') { location.href = '/Docker'; return; }
     window.openDocker('update_container ' + names.map(encodeURIComponent).join('*'), names.length > 1 ? 'Updating ' + names.length + ' containers' : 'Updating ' + names[0], '', 'chReload');
   }
+  // same command as Unraid's "force update": pull the tag again and recreate, even when no newer image is known
+  function forceUpdate(names) {
+    if (!names.length) { toast('Force update works only for containers with an Unraid template'); return; }
+    var what = names.length > 1 ? names.length + ' containers' : names[0];
+    var text = 'The image is pulled again and ' + (names.length > 1 ? 'the containers are' : 'the container is') + ' recreated, even if no newer version was found.';
+    if (typeof window.swal === 'function') {
+      window.swal({ title: 'Force update ' + what + '?', text: text, type: 'warning', showCancelButton: true, confirmButtonText: 'Force update', cancelButtonText: 'Cancel', closeOnConfirm: true },
+        function (ok) { if (ok) update(names); });
+    } else if (window.confirm('Force update ' + what + '?\n\n' + text)) update(names);
+  }
   window.chReload = function () { load(); };
   function groupByKey(k) { return groups().filter(function (x) { return x.key === k; })[0]; }
 
@@ -598,10 +613,12 @@
       case 'bulk':
         var sel = S.data.containers.filter(function (x) { return S.checked[x.name]; }), ba = el.data('a');
         if (ba === 'update') update(sel.filter(function (x) { return x.update; }).map(function (x) { return x.name; }));
+        else if (ba === 'force') forceUpdate(sel.filter(canForce).map(function (x) { return x.name; }));
         else runMany(sel.filter(function (x) { return ba === 'start' ? !x.running : x.running; }), ba, { start: 'Starting', stop: 'Stopping', restart: 'Restarting' }[ba]);
         break;
       case 'uncheck': S.checked = {}; render(); break;
       case 'update': ev.stopPropagation(); if (c) update([c.name]); break;
+      case 'force': ev.stopPropagation(); if (c && canForce(c)) forceUpdate([c.name]); break;
       case 'update-all': update(S.data.containers.filter(function (x) { return x.update; }).map(function (x) { return x.name; })); break;
       case 'console-window': if (c && typeof window.openTerminal === 'function') window.openTerminal('docker', c.name, c.shell || 'sh'); break;
       case 'console-reconnect': if (c) startConsole(c, true); break;

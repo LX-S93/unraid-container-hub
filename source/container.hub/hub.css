@@ -151,7 +151,7 @@
 .ch-table .c-cpu{width:96px}
 .ch-table .c-mem{width:170px}
 .ch-table .c-net{width:170px}
-.ch-table .c-upd{width:112px}
+.ch-table .c-upd{width:132px}
 .ch-table .c-act{width:108px;text-align:right;white-space:nowrap;padding-right:10px}
 .ch-namecell{display:flex;align-items:center;gap:10px;min-width:0}
 .ch-namecell .nm{display:flex;flex-direction:column;min-width:0}
@@ -161,6 +161,9 @@
 .ch-table tr.row.k-bad td.c-chk{box-shadow:inset 3px 0 0 var(--bad)}
 .ch .ch-updbtn{display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 11px;border-radius:13px;border:0;background:var(--upd);color:#fff;font-weight:600;font-size:12px;cursor:pointer;line-height:1}
 .ch .ch-updbtn:hover{filter:brightness(1.1)}
+.ch .ch-forcebtn{display:flex;align-items:center;gap:4px;margin:3px 0 0;padding:0;border:0;background:none;color:var(--mu);font-size:12px;line-height:1.2;cursor:pointer;white-space:nowrap}
+.ch .ch-forcebtn svg{width:11px;height:11px}
+.ch .ch-forcebtn:hover,.ch .ch-forcebtn:focus-visible{color:var(--upd-tx);text-decoration:underline}
 .ch-avupd{position:absolute;right:-5px;top:-5px;width:16px;height:16px;border-radius:50%;background:var(--upd);color:#fff;display:flex;align-items:center;justify-content:center;border:2px solid var(--s1)}
 .ch-avupd svg{width:9px;height:9px}
 .ch-chip.upd{background:var(--upd-bg);color:var(--upd-tx);font-weight:600}
