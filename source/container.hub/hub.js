@@ -17,7 +17,7 @@
     data: null, stats: {}, hist: {}, view: view, q: '', group: store.get('group', 'folder'),
     collapsed: store.get('collapsed', {}), filter: 'all', sort: store.get('sort', ['name', 1]),
     checked: {}, sel: null, tab: 'info', log: '', logFor: '', tail: 200, icons: null, iconSettings: null, scan: null, busy: false,
-    panelW: store.get('panelW', 520), consoleFor: '', liveLog: false
+    panelW: store.get('panelW', 520), consoleFor: '', liveLog: false, drag: null
   };
 
   /* ---------- helpers ---------- */
@@ -94,6 +94,33 @@
   }
   function tagOf(img) { var m = /:([^/:@]+)$/.exec(img || ''); return m ? m[1] : 'latest'; }
   function byName(n) { return (S.data.containers || []).filter(function (c) { return c.name === n; })[0]; }
+  /* ---------- folders (Folder View) ---------- */
+  function hasFolders() { return !!(S.data && S.data.folder_source); }
+  function folderOf(n) { return (S.data.folders || []).filter(function (f) { return f.containers.indexOf(n) >= 0; })[0] || null; }
+  function folderOptions(cur, placeholder) {
+    var fs = (S.data.folders || []).slice().sort(function (a, b) { return natural(a.name, b.name); });
+    return (placeholder ? '<option value="~" selected disabled>' + esc(placeholder) + '</option>' : '') +
+      '<option value=""' + (!placeholder && !cur ? ' selected' : '') + '>No folder</option>' +
+      fs.map(function (f) { return '<option value="' + esc(f.id) + '"' + (!placeholder && cur === f.id ? ' selected' : '') + '>' + esc(f.name) + '</option>'; }).join('') +
+      '<option value="+">+ New folder …</option>';
+  }
+  function newFolderBox(names) {
+    return '<span class="ch-newfolder" hidden><input type="text" maxlength="60" placeholder="Folder name" aria-label="Name of the new folder" data-names="' + esc(JSON.stringify(names)) + '">' +
+      '<button type="button" class="ch-btn sm pri" data-act="folder-create">Create</button><button type="button" class="ch-btn sm" data-act="folder-cancel">Cancel</button></span>';
+  }
+  function moveToFolder(names, fid, newName) {
+    if (!names.length) return;
+    var f = fid && (S.data.folders || []).filter(function (x) { return x.id === fid; })[0];
+    // nothing to do when everything is already there
+    if (!newName && names.every(function (n) { var o = folderOf(n); return fid ? o && o.id === fid : !o; })) return;
+    apiPost('folder_move', { names: names, folder: fid || '', new_name: newName || '' })
+      .done(function (r) {
+        toast(r.message || (f ? 'Moved to ' + f.name : 'Done'));
+        if (newName && S.group === 'folder') { delete S.collapsed['f:' + newName]; }
+      })
+      .fail(function (x) { toast(err(x), true); })
+      .always(function () { load(); });
+  }
   function matches(c) {
     if (!S.q) return true;
     var h = [c.name, c.image, c.netmode, c.compose].concat(c.nets.map(function (x) { return x.ip + ' ' + x.net; }), c.ports.map(function (p) { return p.priv + ' ' + p.pub; })).join(' ').toLowerCase();
@@ -116,10 +143,10 @@
       S.data.folders.forEach(function (f) {
         var items = f.containers.map(byName).filter(Boolean);
         items.forEach(function (c) { used[c.name] = 1; });
-        if (items.length) out.push({ key: 'f:' + f.name, name: f.name, icon: f.icon, items: items });
+        if (items.length) out.push({ key: 'f:' + f.name, name: f.name, icon: f.icon, items: items, fid: f.id });
       });
       var rest = cs.filter(function (c) { return !used[c.name]; });
-      if (rest.length) out.push({ key: 'f:~', name: 'Not in a folder', items: rest });
+      if (rest.length) out.push({ key: 'f:~', name: 'Not in a folder', items: rest, fid: '' });
     } else if (S.group === 'network') {
       var by = {};
       cs.forEach(function (c) {
@@ -223,7 +250,8 @@
   function row(c) {
     var st = status(c), s = S.stats[c.name], m = memOf(c), ip = primaryIp(c);
     var net = c.netmode.indexOf('container:') === 0 ? '→ ' + c.netmode.slice(10) : c.netmode;
-    return '<tr class="row k-' + st.k + (S.sel === c.name ? ' sel' : '') + (c.update ? ' has-upd' : '') + '" data-act="open" data-n="' + esc(c.name) + '">' +
+    var dnd = S.group === 'folder' && hasFolders();
+    return '<tr class="row k-' + st.k + (S.sel === c.name ? ' sel' : '') + (c.update ? ' has-upd' : '') + '" data-act="open" data-n="' + esc(c.name) + '"' + (dnd ? ' draggable="true" title="Drag onto a folder to move it there"' : '') + '>' +
       '<td class="c-chk"><input type="checkbox" data-act="check" data-n="' + esc(c.name) + '"' + (S.checked[c.name] ? ' checked' : '') + ' aria-label="Select ' + esc(c.name) + '"></td>' +
       '<td class="c-name"><span class="ch-namecell">' + avatar(c, 30, st.k, c.update) + '<span class="nm"><b>' + esc(c.name) + '</b><span class="ch-muted ch-mono">' + esc(c.image.replace(/^(docker\.io|ghcr\.io|lscr\.io)\//, '')) + '</span></span></span></td>' +
       '<td class="c-st"><span class="ch-st">' + esc(st.t) + '</span>' + (c.running && since(c.started) ? '<span class="ch-muted ch-sub">up ' + since(c.started) + '</span>' : '') + '</td>' +
@@ -276,6 +304,8 @@
       '<button type="button" class="ch-btn sm" data-act="bulk" data-a="restart">Restart</button>' +
       '<button type="button" class="ch-btn sm upd" data-act="bulk" data-a="update">Update</button>' +
       '<button type="button" class="ch-btn sm" data-act="bulk" data-a="force" title="Pull the image again and recreate, even without a newer version">Force update</button>' +
+      (hasFolders() ? '<span class="ch-folderpick"><select data-act="bulk-folder" aria-label="Move the selected containers to a folder">' + folderOptions('', 'Move to folder …') + '</select>' +
+        newFolderBox(Object.keys(S.checked).filter(function (n) { return S.checked[n]; })) + '</span>' : '') +
       '<button type="button" class="ch-btn sm" data-act="uncheck">Clear</button></span>' : '';
     var sk = S.sort[0], sd = S.sort[1];
     function th(k, label, cls) { return '<th class="sort ' + cls + '" data-act="sort" data-k="' + k + '" aria-sort="' + (sk === k ? (sd > 0 ? 'ascending' : 'descending') : 'none') + '">' + label + (sk === k ? (sd > 0 ? ' ▲' : ' ▼') : '') + '</th>'; }
@@ -290,7 +320,7 @@
         var run = g.items.filter(function (c) { return c.running; }).length;
         var bad = g.items.filter(function (c) { return status(c).k === 'bad'; }).length;
         var upd = g.items.filter(function (c) { return c.update; }).length;
-        body += '<tbody class="grp' + (closed ? ' closed' : '') + '"><tr class="ghead"><td colspan="8"><div class="ch-ghead">' +
+        body += '<tbody class="grp' + (closed ? ' closed' : '') + '"' + (g.fid != null && hasFolders() ? ' data-fid="' + esc(g.fid) + '"' : '') + '><tr class="ghead"><td colspan="8"><div class="ch-ghead">' +
           '<button type="button" class="ch-gtoggle" data-act="toggle" data-g="' + esc(g.key) + '" aria-expanded="' + !closed + '">' + I.chev +
           (g.icon ? '<img class="ch-ficon" src="' + esc(g.icon) + '" alt="" onerror="this.remove()">' : '') +
           '<span class="gname">' + esc(g.name) + '</span><span class="gcount">' + g.items.length + '</span></button>' +
@@ -438,6 +468,7 @@
       body = '<dl class="ch-dl">' +
         '<dt>Status</dt><dd class="k-' + st.k + '"><span class="ch-st">' + esc(st.t) + '</span>' + (c.running && since(c.started) ? ' · up ' + since(c.started) : (!c.running && since(c.finished) ? ' · stopped ' + since(c.finished) + ' ago' : '')) + (c.restarts ? ' · ' + c.restarts + ' restarts' : '') + '</dd>' +
         '<dt>Autostart</dt><dd><label class="ch-switch"><input type="checkbox" data-act="autostart" data-n="' + esc(c.name) + '"' + (c.autostart ? ' checked' : '') + '><span></span>' + (c.autostart ? 'on' : 'off') + '</label></dd>' +
+        (hasFolders() ? folderRow(c) : '') +
         '<dt>Image</dt><dd class="ch-mono">' + esc(c.image) + '</dd>' +
         '<dt>Version</dt><dd>' + (c.update ? '<span class="ch-chip upd">' + I.up + ' newer image available</span>' : '<span class="ch-chip ok">up to date</span>') + '</dd>' +
         '<dt>Network</dt><dd class="ch-mono">' + esc(c.netmode) + '</dd>' +
@@ -474,6 +505,11 @@
     if (open) { root.classList.add('ch-open'); applyPanelWidth(); }
     if (S.tab === 'logs' && S.logFor !== c.name) loadLogs(c.name);
     if (S.tab === 'console' && c.running) startConsole(c);
+  }
+  function folderRow(c) {
+    var f = folderOf(c.name), rx = f && f.by_regex && f.by_regex.indexOf(c.name) >= 0;
+    return '<dt>Folder</dt><dd><span class="ch-folderpick"><select data-act="folder-set" data-n="' + esc(c.name) + '" aria-label="Folder of ' + esc(c.name) + '">' + folderOptions(f ? f.id : '') + '</select>' +
+      newFolderBox([c.name]) + '</span>' + (rx ? '<br><span class="ch-muted" style="font-size:12px">via the folder regex of ' + esc(f.name) + '</span>' : '') + '</dd>';
   }
   function startConsole(c, force) {
     var n = termName(c.name);
@@ -576,7 +612,7 @@
   $(root).on('click', '[data-act]', function (ev) {
     var el = $(this), a = el.data('act'), n = el.data('n') != null ? String(el.data('n')) : '', c = n ? byName(n) : null;
     if (a === 'noop') { ev.stopPropagation(); return; }
-    if (a === 'check' || a === 'check-all' || a === 'autostart' || a === 'icon-setting' || a === 'tail' || a === 'group') { ev.stopPropagation(); return; }
+    if (a === 'check' || a === 'check-all' || a === 'autostart' || a === 'icon-setting' || a === 'tail' || a === 'group' || a === 'folder-set' || a === 'bulk-folder') { ev.stopPropagation(); return; }
     switch (a) {
       case 'view': S.view = el.data('v'); store.set('view', S.view); if (S.view === 'logos') S.icons = null; render(); break;
       case 'kpi': S.view = 'list'; store.set('view', 'list'); S.filter = S.filter === el.data('f') ? 'all' : el.data('f'); render(); break;
@@ -617,6 +653,15 @@
         else runMany(sel.filter(function (x) { return ba === 'start' ? !x.running : x.running; }), ba, { start: 'Starting', stop: 'Stopping', restart: 'Restarting' }[ba]);
         break;
       case 'uncheck': S.checked = {}; render(); break;
+      case 'folder-create':
+        var box = el.closest('.ch-newfolder'), inp = box.find('input'), nm = $.trim(inp.val());
+        if (!nm) { inp.focus(); break; }
+        if (el.closest('.ch-bulk').length) S.checked = {};
+        moveToFolder(JSON.parse(inp.attr('data-names') || '[]'), '', nm);
+        break;
+      case 'folder-cancel':
+        render();
+        break;
       case 'update': ev.stopPropagation(); if (c) update([c.name]); break;
       case 'force': ev.stopPropagation(); if (c && canForce(c)) forceUpdate([c.name]); break;
       case 'update-all': update(S.data.containers.filter(function (x) { return x.update; }).map(function (x) { return x.name; })); break;
@@ -657,6 +702,17 @@
       render();
     }
     else if (a === 'group') { S.group = this.value; store.set('group', S.group); render(); }
+    else if (a === 'folder-set' || a === 'bulk-folder') {
+      var names = a === 'folder-set' ? [n] : S.data.containers.filter(function (x) { return S.checked[x.name]; }).map(function (x) { return x.name; });
+      if (this.value === '+') {
+        var pk = el.closest('.ch-folderpick');
+        el.prop('hidden', true);
+        pk.find('.ch-newfolder').prop('hidden', false).find('input').attr('data-names', JSON.stringify(names)).val('').focus();
+      } else if (this.value !== '~') {
+        if (a === 'bulk-folder') S.checked = {};
+        moveToFolder(names, this.value);
+      }
+    }
     else if (a === 'tail') { S.tail = +this.value; S.logFor = ''; renderDrawer(false); }
     else if (a === 'autostart') {
       var c = byName(n), on2 = this.checked;
@@ -669,6 +725,46 @@
   });
   $(root).on('input', '#ch-q', function () { S.q = $.trim(this.value).toLowerCase(); render(); });
   $(root).on('keydown', '.ch-urlin input', function (ev) { if (ev.key === 'Enter') $(this).siblings('[data-act=icon-url]').click(); });
+  $(root).on('keydown', '.ch-newfolder input', function (ev) {
+    if (ev.key === 'Enter') { ev.preventDefault(); $(this).siblings('[data-act=folder-create]').click(); }
+    else if (ev.key === 'Escape') { ev.stopPropagation(); $(this).siblings('[data-act=folder-cancel]').click(); }
+  });
+
+  // drag rows onto a folder header (or "Not in a folder"); checked rows move together
+  $(root).on('dragstart', 'tr.row[draggable]', function (ev) {
+    var n = String($(this).data('n'));
+    var names = S.checked[n] ? Object.keys(S.checked).filter(function (k) { return S.checked[k]; }) : [n];
+    S.drag = names;
+    var dt = ev.originalEvent.dataTransfer;
+    dt.effectAllowed = 'move';
+    try { dt.setData('text/plain', names.join(', ')); } catch (e) {}
+    $(this).addClass('ch-dragging');
+    root.classList.add('ch-dnd');
+  });
+  $(root).on('dragend', 'tr.row[draggable]', function () {
+    S.drag = null;
+    $(this).removeClass('ch-dragging');
+    $('.ch-drop').removeClass('ch-drop');
+    root.classList.remove('ch-dnd');
+  });
+  $(root).on('dragover', 'tbody.grp[data-fid]', function (ev) {
+    if (!S.drag) return;
+    ev.preventDefault();
+    ev.originalEvent.dataTransfer.dropEffect = 'move';
+    if (!this.classList.contains('ch-drop')) { $('.ch-drop').removeClass('ch-drop'); this.classList.add('ch-drop'); }
+  });
+  $(root).on('dragleave', 'tbody.grp[data-fid]', function (ev) {
+    if (!this.contains(ev.originalEvent.relatedTarget)) this.classList.remove('ch-drop');
+  });
+  $(root).on('drop', 'tbody.grp[data-fid]', function (ev) {
+    if (!S.drag) return;
+    ev.preventDefault();
+    var names = S.drag;
+    S.drag = null;
+    $('.ch-drop').removeClass('ch-drop');
+    root.classList.remove('ch-dnd');
+    moveToFolder(names, String($(this).attr('data-fid')));
+  });
   $(document).on('keydown', function (ev) {
     if (ev.key === 'Escape' && S.sel && S.tab !== 'console') closeDrawer();
   });
@@ -700,7 +796,7 @@
   }
   function busyUi() {
     var a = document.activeElement;
-    return $('#ch-q').is(':focus') || (a && a.tagName === 'SELECT') || root.classList.contains('ch-resizing');
+    return $('#ch-q').is(':focus') || (a && (a.tagName === 'SELECT' || $(a).closest('.ch-newfolder').length)) || root.classList.contains('ch-resizing') || !!S.drag;
   }
   /* ---------- inside the Docker tab: Container Hub replaces the classic list ---------- */
   // Unraid stacks all pages of the Docker menu in one .content box (or shows them as
