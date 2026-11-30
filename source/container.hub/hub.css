@@ -1,8 +1,8 @@
 /* Container Hub */
-.ch{--bg:#f4f5f7;--s1:#ffffff;--s2:#f7f8fa;--s3:#eef0f3;--line:#e2e5ea;--line2:#d3d8df;--tx:#1c2026;--mu:#5b6470;--ac:#e8701a;--ac-tx:#a94d08;--ac-bg:#fff1e5;
+.ch,.ch-tasks{--bg:#f4f5f7;--s1:#ffffff;--s2:#f7f8fa;--s3:#eef0f3;--line:#e2e5ea;--line2:#d3d8df;--tx:#1c2026;--mu:#5b6470;--ac:#e8701a;--ac-tx:#a94d08;--ac-bg:#fff1e5;
   --ok:#1f8f3f;--ok-bg:#e5f5ea;--bad:#cc2f2f;--bad-bg:#fdecec;--bad-line:#f2c4c4;--warn:#9a6300;--warn-bg:#fdf3dc;--info:#1d5fc4;--info-bg:#e7f0fd;--upd:#2563eb;--upd-bg:#e8efff;--upd-tx:#1d4ed8;--off:#8a939e;--track:#e6e9ee;--gh:#e3e9f1;--gh-tx:#16202c;--gline:#cfd7e2;--shadow:0 1px 2px rgba(16,24,40,.06),0 1px 3px rgba(16,24,40,.08);
   color:var(--tx);font-size:14px;line-height:1.4;box-sizing:border-box;width:100%;min-height:400px}
-.ch.ch-dark{--bg:#0e1014;--s1:#161a20;--s2:#12151a;--s3:#1d222a;--line:#262c36;--line2:#343b47;--tx:#e6e8eb;--mu:#9aa3ae;--ac:#ff8c2f;--ac-tx:#ffb27a;--ac-bg:#2a1c10;
+.ch.ch-dark,.ch-tasks.ch-dark{--bg:#0e1014;--s1:#161a20;--s2:#12151a;--s3:#1d222a;--line:#262c36;--line2:#343b47;--tx:#e6e8eb;--mu:#9aa3ae;--ac:#ff8c2f;--ac-tx:#ffb27a;--ac-bg:#2a1c10;
   --ok:#3fb950;--ok-bg:#15291b;--bad:#ff6b5e;--bad-bg:#2b1719;--bad-line:#5a2a2e;--warn:#e3b341;--warn-bg:#2b2410;--info:#8ec0ff;--info-bg:#142238;--upd:#3b82f6;--upd-bg:#14223d;--upd-tx:#9cc2ff;--off:#6b7480;--track:#262c36;--gh:#232b36;--gh-tx:#f1f4f8;--gline:#38414e;--shadow:none}
 .ch *{box-sizing:border-box}
 .ch button{font:inherit;color:inherit;margin:0;min-width:0;text-transform:none;letter-spacing:normal;background-image:none;text-shadow:none}
@@ -275,3 +275,45 @@
 /* switch between Container Hub and the classic list in the Docker tab title bars */
 .ch-switch{margin-left:auto;background:transparent;border:1px solid currentColor;border-radius:6px;padding:2px 10px;font:inherit;font-size:12px;line-height:18px;color:inherit;opacity:.8;cursor:pointer;text-transform:none;letter-spacing:0}
 .ch-switch:hover,.ch-switch:focus-visible{opacity:1}
+
+/* update window + tray (background updates) */
+.ch-tasks{min-height:0;width:auto;font-size:13px}
+.ch-tasks *{box-sizing:border-box}
+.ch-tasks button{font:inherit;margin:0;min-width:0;text-transform:none;letter-spacing:normal;background-image:none;text-shadow:none;height:auto;line-height:1.3}
+.ch-tw{position:fixed;right:20px;bottom:64px;z-index:10001;width:min(760px,calc(100vw - 40px));height:min(520px,calc(100vh - 120px));display:flex;flex-direction:column;background:var(--s1);color:var(--tx);border:1px solid var(--line2);border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.28);overflow:hidden;resize:both;min-width:360px;min-height:220px}
+.ch-tw[hidden]{display:none}
+.ch-tw-head{display:flex;align-items:center;gap:10px;padding:10px 12px 10px 16px;border-bottom:1px solid var(--line);background:var(--s2)}
+.ch-tw-title{font-weight:700;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ch-tw-state{font-size:12px;padding:2px 9px;border-radius:10px;background:var(--upd-bg);color:var(--upd-tx);white-space:nowrap;margin-right:auto}
+.ch-tw[data-state=done] .ch-tw-state{background:var(--ok-bg);color:var(--ok)}
+.ch-tw[data-state=queued] .ch-tw-state,.ch-tw[data-state=waiting] .ch-tw-state{background:var(--s3);color:var(--mu)}
+.ch-tasks .ch-tw-x{border:0;background:transparent;color:var(--mu);cursor:pointer;padding:6px;border-radius:7px;display:inline-flex}
+.ch-tasks .ch-tw-x:hover{background:var(--s3);color:var(--tx)}
+.ch-tw-body{flex:1;overflow:auto;padding:10px 16px;background:var(--s1)}
+.ch-tw-log{margin:0;white-space:pre-wrap;word-break:break-word;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:1.5;color:var(--tx);background:transparent;border:0;padding:0}
+.ch-tw-log[hidden]{display:none}
+.ch-tw-log fieldset{border:1px solid var(--line);border-radius:8px;margin:6px 0;padding:4px 10px}
+.ch-tw-log legend{padding:0 4px;font-weight:600}
+.ch-tw-foot{display:flex;align-items:center;gap:8px;padding:10px 12px;border-top:1px solid var(--line);background:var(--s2)}
+.ch-tw-note{font-size:12px}
+.ch-tasks .ch-tbtn{border:1px solid var(--line2);background:var(--s1);color:var(--tx);border-radius:8px;padding:6px 12px;font-weight:600;font-size:12px;cursor:pointer}
+.ch-tasks .ch-tbtn:hover{background:var(--s3)}
+.ch-tasks .ch-tbtn.pri{background:var(--ac);border-color:var(--ac);color:#17100a}
+.ch-tasks .ch-tbtn[hidden]{display:none}
+.ch-tray{position:fixed;left:0;right:0;bottom:0;z-index:10000;display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;padding:6px 20px;pointer-events:none}
+.ch-tray:empty{display:none}
+.ch-ttab{pointer-events:auto;display:inline-flex;align-items:stretch;max-width:300px;background:var(--s1);color:var(--tx);border:1px solid var(--line2);border-bottom-width:3px;border-radius:9px 9px 4px 4px;box-shadow:0 4px 16px rgba(0,0,0,.18);overflow:hidden}
+.ch-ttab.s-running,.ch-ttab.s-waiting{border-bottom-color:var(--upd)}
+.ch-ttab.s-done{border-bottom-color:var(--ok)}
+.ch-ttab.s-queued{border-bottom-color:var(--off)}
+.ch-ttab.on{background:var(--s3)}
+.ch-tasks .ch-tt-main{display:inline-flex;align-items:center;gap:8px;border:0;background:transparent;color:inherit;cursor:pointer;padding:7px 12px;min-width:0;font-weight:600;font-size:12px}
+.ch-tt-main .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ch-tasks .ch-tt-x{border:0;border-left:1px solid var(--line);background:transparent;color:var(--mu);cursor:pointer;padding:0 10px;font-size:15px}
+.ch-tasks .ch-tt-x:hover{background:var(--s3);color:var(--tx)}
+.ch-tt-ok{color:var(--ok);font-weight:700}
+.ch-tt-q{color:var(--mu);font-weight:700}
+.ch-tt-spin{width:12px;height:12px;flex:none;border-radius:50%;border:2px solid var(--upd-bg);border-top-color:var(--upd);animation:ch-spin .8s linear infinite}
+@keyframes ch-spin{to{transform:rotate(360deg)}}
+body.ch-has-tray .ch-toast{bottom:64px}
+@media (prefers-reduced-motion:reduce){.ch-tt-spin{animation-duration:2.4s}}
