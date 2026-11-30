@@ -12,7 +12,7 @@
     set: function (k, v) { try { localStorage.setItem('ch-' + k, JSON.stringify(v)); } catch (e) {} }
   };
   var view = store.get('view', 'list');
-  if (['list', 'nets', 'logos'].indexOf(view) < 0) view = 'list';
+  if (['list', 'folders', 'nets', 'logos'].indexOf(view) < 0) view = 'list';
   var S = {
     data: null, stats: {}, hist: {}, view: view, q: '', group: store.get('group', 'folder'),
     collapsed: store.get('collapsed', {}), filter: 'all', sort: store.get('sort', ['name', 1]),
@@ -95,8 +95,9 @@
   }
   function tagOf(img) { var m = /:([^/:@]+)$/.exec(img || ''); return m ? m[1] : 'latest'; }
   function byName(n) { return (S.data.containers || []).filter(function (c) { return c.name === n; })[0]; }
-  /* ---------- folders (Folder View) ---------- */
-  function hasFolders() { return !!(S.data && S.data.folder_source); }
+  /* ---------- folders (Container Hub's own, taken over once from Folder View) ---------- */
+  function hasFolders() { return !!S.data; }
+  function folderById(id) { return (S.data.folders || []).filter(function (f) { return f.id === id; })[0] || null; }
   function folderOf(n) { return (S.data.folders || []).filter(function (f) { return f.containers.indexOf(n) >= 0; })[0] || null; }
   function folderOptions(cur, placeholder) {
     var fs = (S.data.folders || []).slice().sort(function (a, b) { return natural(a.name, b.name); });
@@ -144,7 +145,7 @@
       S.data.folders.forEach(function (f) {
         var items = f.containers.map(byName).filter(Boolean);
         items.forEach(function (c) { used[c.name] = 1; });
-        if (items.length) out.push({ key: 'f:' + f.name, name: f.name, icon: f.icon, items: items, fid: f.id });
+        out.push({ key: 'f:' + f.name, name: f.name, icon: f.icon, items: items, fid: f.id });
       });
       var rest = cs.filter(function (c) { return !used[c.name]; });
       if (rest.length) out.push({ key: 'f:~', name: 'Not in a folder', items: rest, fid: '' });
@@ -176,7 +177,7 @@
     root.innerHTML =
       '<div class="ch-top">' +
         '<div class="ch-tabs" role="tablist" aria-label="View">' +
-          tab('list', 'Containers') + tab('nets', 'Networks') + tab('logos', 'Logos <span class="ch-badge" id="ch-logo-n" hidden></span>') +
+          tab('list', 'Containers') + tab('folders', 'Folders') + tab('nets', 'Networks') + tab('logos', 'Logos <span class="ch-badge" id="ch-logo-n" hidden></span>') +
         '</div>' +
         '<label class="ch-search">' + I.search + '<input id="ch-q" type="search" placeholder="Search name, image, IP, port …" aria-label="Search containers"></label>' +
         '<span class="ch-grow"></span>' +
@@ -225,7 +226,7 @@
     $('#ch-summary').html(h);
 
     var mainScroll = $('#ch-body .ch-tablewrap').scrollLeft();
-    $('#ch-body').html(S.view === 'nets' ? renderNets() : S.view === 'logos' ? renderLogos() : renderList());
+    $('#ch-body').html(S.view === 'nets' ? renderNets() : S.view === 'logos' ? renderLogos() : S.view === 'folders' ? renderFolders() : renderList());
     $('#ch-body .ch-tablewrap').scrollLeft(mainScroll || 0);
     if (S.sel) renderDrawer(false);
   }
@@ -313,7 +314,8 @@
     var gs = groups(), sorter = sortFn(), body = '', shown = 0, anyGroups = !gs[0].flat;
     gs.forEach(function (g) {
       var items = g.items.filter(function (c) { return matches(c) && passFilter(c); }).sort(sorter);
-      if (!items.length) return;
+      // empty folders stay visible (as drop targets) as long as nothing is filtered
+      if (!items.length && !(g.fid && !S.q && S.filter === 'all')) return;
       if (shown && !g.flat) body += '<tbody class="gap" aria-hidden="true"><tr><td colspan="8"></td></tr></tbody>';
       shown += items.length;
       var closed = isCollapsed(g);
@@ -325,10 +327,12 @@
           '<button type="button" class="ch-gtoggle" data-act="toggle" data-g="' + esc(g.key) + '" aria-expanded="' + !closed + '">' + I.chev +
           (g.icon ? '<img class="ch-ficon" src="' + esc(g.icon) + '" alt="" onerror="this.remove()">' : '') +
           '<span class="gname">' + esc(g.name) + '</span><span class="gcount">' + g.items.length + '</span></button>' +
-          '<span class="ch-chip' + (run === g.items.length ? ' ok' : '') + '">' + run + ' / ' + g.items.length + ' running</span>' +
+          (g.items.length ? '<span class="ch-chip' + (run === g.items.length ? ' ok' : '') + '">' + run + ' / ' + g.items.length + ' running</span>'
+            : '<span class="ch-chip">empty · drag containers here</span>') +
           (bad ? '<span class="ch-chip bad">' + bad + ' need attention</span>' : '') +
           (upd ? '<button type="button" class="ch-chip upd" data-act="group-update" data-g="' + esc(g.key) + '" title="Update all ' + upd + ' in this group">' + I.up + ' ' + upd + ' update' + (upd > 1 ? 's' : '') + '</button>' : '') +
           '<span class="ch-grow"></span>' +
+          (g.fid ? '<button type="button" class="ch-ibtn" data-act="fold-edit" data-fid="' + esc(g.fid) + '" aria-label="Edit folder ' + esc(g.name) + '" title="Edit folder">' + I.edit + '</button>' : '') +
           '<button type="button" class="ch-ibtn" data-act="group-start" data-g="' + esc(g.key) + '" aria-label="Start all in ' + esc(g.name) + '" title="Start all">' + I.play + '</button>' +
           '<button type="button" class="ch-ibtn" data-act="group-stop" data-g="' + esc(g.key) + '" aria-label="Stop all in ' + esc(g.name) + '" title="Stop all">' + I.stop + '</button>' +
           '</div></td></tr>' + (closed ? '' : items.map(row).join('')) + '</tbody>';
@@ -419,15 +423,15 @@
         '<h3 style="margin-top:16px">Settings</h3>' +
         setting('auto_apply', set.auto_apply, 'Apply safe matches automatically', 'from ' + (set.threshold || 90) + ' % match, everything else waits for you') +
         setting('scan_new', set.scan_new, 'Check new containers right away', 'runs in the background when a container without logo appears') +
-        setting('write_template', set.write_template, 'Write logos into the Unraid templates', 'so the Docker tab, Folder View and dashboard show them too (templates are backed up first)') +
+        setting('write_template', set.write_template, 'Write logos into the Unraid templates', 'so the Docker tab and dashboard show them too (templates are backed up first)') +
       '</div></div>';
   }
-  // logos of the Folder View folders, with the animated folder icon gallery
+  // logos of the folders, with the animated folder icon gallery
   function folderLogos() {
     var fs = hasFolders() ? (S.data.folders || []).slice().sort(function (a, b) { return natural(a.name, b.name); }) : [];
     if (!fs.length) return '';
     if (S.q) fs = fs.filter(function (f) { return f.name.toLowerCase().indexOf(S.q) >= 0; });
-    return '<div class="ch-lsec"><b>Folder logos</b><span class="ch-muted" style="font-size:12px">saved in Folder View, so the classic Docker tab shows them too</span></div>' +
+    return '<div class="ch-lsec"><b>Folder logos</b><span class="ch-muted" style="font-size:12px">saved in Container Hub · rename, sort and delete folders on the Folders page</span></div>' +
       fs.map(function (f) {
         return '<div class="ch-lrow"><div class="who"><span class="ch-fav">' + (f.icon ? '<img src="' + esc(f.icon) + '" alt="" loading="lazy" onerror="this.remove()">' : I.folder) + '</span>' +
           '<div style="min-width:0"><b>' + esc(f.name) + '</b><span class="ch-muted">' + f.containers.length + ' container' + (f.containers.length === 1 ? '' : 's') + '</span></div></div>' +
@@ -437,6 +441,61 @@
           (f.icon ? '<button type="button" class="ch-btn sm" data-act="ficon-set" data-fid="' + esc(f.id) + '" data-u="">Remove</button>' : '') + '</div></div>';
       }).join('') +
       '<div class="ch-lsec"><b>Container logos</b></div>';
+  }
+  /* ---------- folder manager ---------- */
+  function renderFolders() {
+    var info = S.data.folder_info || {}, all = S.data.folders || [], q = S.q;
+    var fs = q ? all.filter(function (f) { return (f.name + ' ' + f.containers.join(' ')).toLowerCase().indexOf(q) >= 0; }) : all;
+    var note = '';
+    if (info.import_error) note += '<div class="ch-fnote bad">Taking over the Folder View folders failed: ' + esc(info.import_error) + '</div>';
+    if (info.imported) {
+      note += '<div class="ch-fnote">' + info.imported.count + ' folder' + (info.imported.count === 1 ? ' was' : 's were') + ' taken over from Folder View on ' + esc(new Date(info.imported.at * 1000).toLocaleString()) + '. ' +
+        'Container Hub keeps its own copy, so Folder View is no longer needed' + (info.folderview_installed ? ' and can be uninstalled under Plugins' : '') + '. Changes made here do not show up in Folder View.</div>';
+    }
+    if (info.folderview) {
+      note += '<div class="ch-fnote">Changed something in Folder View in the meantime? <button type="button" class="ch-btn sm" data-act="fold-import">Take over the Folder View folders again</button> <span class="ch-muted">(replaces the folders here)</span></div>';
+    }
+    var rows = fs.map(function (f) {
+      var i = all.indexOf(f), rx = f.by_regex || [];
+      var cts = f.containers.map(function (n) {
+        var c = byName(n), auto = rx.indexOf(n) >= 0;
+        return '<span class="ch-fct' + (c ? '' : ' gone') + (auto ? ' rx' : '') + '"' + (auto ? ' title="via the matching rule"' : c ? '' : ' title="This container does not exist (any more)"') + '>' +
+          (c ? '<button type="button" class="ch-fct-n" data-act="open" data-n="' + esc(n) + '">' + avatar(c, 20, status(c).k) + esc(n) + '</button>' : '<span class="ch-fct-n">' + esc(n) + '</span>') +
+          (auto ? '' : '<button type="button" class="ch-fct-x" data-act="fold-out" data-n="' + esc(n) + '" aria-label="Take ' + esc(n) + ' out of ' + esc(f.name) + '" title="Take out of the folder">×</button>') + '</span>';
+      }).join('');
+      return '<div class="ch-frow" data-fid="' + esc(f.id) + '">' +
+        '<div class="ch-fmove">' +
+          '<button type="button" class="ch-ibtn" data-act="fold-up" data-fid="' + esc(f.id) + '"' + (i === 0 || q ? ' disabled' : '') + ' aria-label="Move ' + esc(f.name) + ' up" title="Move up">▲</button>' +
+          '<button type="button" class="ch-ibtn" data-act="fold-down" data-fid="' + esc(f.id) + '"' + (i === all.length - 1 || q ? ' disabled' : '') + ' aria-label="Move ' + esc(f.name) + ' down" title="Move down">▼</button></div>' +
+        '<button type="button" class="ch-fav ch-favbtn" data-act="gal-open" data-fid="' + esc(f.id) + '" title="Choose a logo" aria-label="Choose a logo for ' + esc(f.name) + '">' +
+          (f.icon ? '<img src="' + esc(f.icon) + '" alt="" loading="lazy" onerror="this.remove()">' : I.folder) + '</button>' +
+        '<div class="ch-ffields">' +
+          '<label><span>Name</span><input type="text" class="ch-fedit" maxlength="60" data-act="fold-name" data-fid="' + esc(f.id) + '" value="' + esc(f.name) + '"></label>' +
+          '<label><span>Matching rule</span><input type="text" class="ch-fedit ch-mono" data-act="fold-regex" data-fid="' + esc(f.id) + '" value="' + esc(f.regex) + '" placeholder="optional, e.g. ^binhex-" title="Containers in no other folder whose name matches this regular expression show up here automatically"></label></div>' +
+        '<div class="ch-fcts">' + (cts || '<span class="ch-muted" style="font-size:12px">Empty. Drag containers onto this folder in the list, or pick it in a container\'s details.</span>') + '</div>' +
+        '<div class="ch-facts">' +
+          (f.icon ? '<button type="button" class="ch-btn sm" data-act="ficon-set" data-fid="' + esc(f.id) + '" data-u="">Remove logo</button>' : '') +
+          '<button type="button" class="ch-btn sm danger" data-act="fold-del" data-fid="' + esc(f.id) + '">Delete</button></div>' +
+        '</div>';
+    }).join('');
+    var free = S.data.containers.filter(function (c) { return !folderOf(c.name); }).length;
+    return '<div class="ch-fman">' +
+      '<div class="ch-fbar"><input type="text" class="ch-fedit" id="ch-fnew" maxlength="60" placeholder="Name of the new folder" aria-label="Name of the new folder">' +
+        '<button type="button" class="ch-btn pri" data-act="fold-new">+ Create folder</button>' +
+        '<span class="ch-grow"></span><span class="ch-muted" style="font-size:12px">' + all.length + ' folder' + (all.length === 1 ? '' : 's') + ' · ' + free + ' container' + (free === 1 ? '' : 's') + ' in no folder</span></div>' +
+      note +
+      (rows || '<div class="ch-empty">' + (q ? 'No folder matches.' : 'No folders yet. Create one above, or pick "+ New folder …" in a container\'s details.') + '</div>') +
+      '</div>';
+  }
+  function folderApi(action, params) {
+    return apiPost(action, params).done(function (r) { if (r.message) toast(r.message); })
+      .fail(function (x) { toast(err(x), true); }).always(function () { load(); });
+  }
+  function confirmBox(title, text, button, fn) {
+    if (typeof window.swal === 'function') {
+      window.swal({ title: title, text: text, type: 'warning', showCancelButton: true, confirmButtonText: button, cancelButtonText: 'Cancel', closeOnConfirm: true },
+        function (ok) { if (ok) fn(); });
+    } else if (window.confirm(title + '\n\n' + text)) fn();
   }
   function setFolderIcon(fid, url) {
     return apiPost('folder_icon', { folder: fid, url: url }).done(function (r) { toast(r.message); })
@@ -961,6 +1020,40 @@
         if (!fu) { el.siblings('input').focus(); break; }
         setFolderIcon(String(el.data('fid')), fu);
         break;
+      case 'fold-new':
+        var fn = $.trim($('#ch-fnew').val());
+        if (!fn) { $('#ch-fnew').focus(); break; }
+        folderApi('folder_create', { name: fn });
+        break;
+      case 'fold-edit':
+        ev.stopPropagation();
+        S.view = 'folders'; store.set('view', S.view); render();
+        var fr = $('.ch-frow[data-fid="' + String(el.data('fid')).replace(/"/g, '') + '"]');
+        if (fr.length) { fr[0].scrollIntoView({ block: 'center' }); fr.addClass('ch-flash').find('[data-act=fold-name]').focus(); }
+        break;
+      case 'fold-up': case 'fold-down':
+        var ids = (S.data.folders || []).map(function (x) { return x.id; }), fi = ids.indexOf(String(el.data('fid'))), to = fi + (a === 'fold-up' ? -1 : 1);
+        if (fi < 0 || to < 0 || to >= ids.length) break;
+        ids.splice(to, 0, ids.splice(fi, 1)[0]);
+        // show the new order right away
+        S.data.folders.splice(to, 0, S.data.folders.splice(fi, 1)[0]);
+        render();
+        apiPost('folder_order', { ids: ids }).fail(function (x) { toast(err(x), true); }).always(function () { load(); });
+        break;
+      case 'fold-del':
+        var fd = folderById(String(el.data('fid')));
+        if (!fd) break;
+        confirmBox('Delete folder ' + fd.name + '?', fd.containers.length
+          ? 'The ' + fd.containers.length + ' container' + (fd.containers.length === 1 ? '' : 's') + ' in it stay as they are and are just in no folder afterwards.'
+          : 'The folder is empty.', 'Delete', function () { folderApi('folder_delete', { folder: fd.id }); });
+        break;
+      case 'fold-out':
+        moveToFolder([n], '');
+        break;
+      case 'fold-import':
+        confirmBox('Take over the Folder View folders again?', 'The folders in Container Hub are replaced by the ones Folder View has now. A backup of the current folders is kept (folders-before-import.json).',
+          'Take over', function () { folderApi('folder_import', {}); });
+        break;
       case 'ficon-set':
         setFolderIcon(String(el.data('fid')), String(el.data('u') || ''));
         break;
@@ -989,6 +1082,13 @@
         moveToFolder(names, this.value);
       }
     }
+    else if (a === 'fold-name' || a === 'fold-regex') {
+      var ff = folderById(String(el.data('fid'))), key = a === 'fold-name' ? 'name' : 'regex', val = $.trim(this.value);
+      if (!ff || val === ff[key]) return;
+      if (key === 'name' && !val) { this.value = ff.name; return; }
+      var pp = { folder: ff.id }; pp[key] = val;
+      folderApi('folder_update', pp);
+    }
     else if (a === 'tail') { S.tail = +this.value; S.logFor = ''; renderDrawer(false); }
     else if (a === 'autostart') {
       var c = byName(n), on2 = this.checked;
@@ -1001,6 +1101,12 @@
   });
   $(root).on('input', '#ch-q', function () { S.q = $.trim(this.value).toLowerCase(); render(); });
   $(root).on('keydown', '.ch-urlin input', function (ev) { if (ev.key === 'Enter') $(this).siblings('[data-act=icon-url],[data-act=ficon-url]').click(); });
+  $(root).on('keydown', '.ch-fedit', function (ev) {
+    if (ev.key !== 'Enter') return;
+    ev.preventDefault();
+    if (this.id === 'ch-fnew') $(root).find('[data-act=fold-new]').click();
+    else this.blur();
+  });
   $(root).on('keydown', '.ch-newfolder input', function (ev) {
     if (ev.key === 'Enter') { ev.preventDefault(); $(this).siblings('[data-act=folder-create]').click(); }
     else if (ev.key === 'Escape') { ev.stopPropagation(); $(this).siblings('[data-act=folder-cancel]').click(); }
@@ -1073,12 +1179,12 @@
   }
   function busyUi() {
     var a = document.activeElement;
-    return $('#ch-q').is(':focus') || (a && (a.tagName === 'SELECT' || $(a).closest('.ch-newfolder, .ch-urlin').length)) || root.classList.contains('ch-resizing') || !!S.drag;
+    return $('#ch-q').is(':focus') || (a && (a.tagName === 'SELECT' || $(a).closest('.ch-newfolder, .ch-urlin').length || $(a).is('.ch-fedit'))) || root.classList.contains('ch-resizing') || !!S.drag;
   }
   /* ---------- inside the Docker tab: Container Hub replaces the classic list ---------- */
   // Unraid stacks all pages of the Docker menu in one .content box (or shows them as
   // tabs). Container Hub sits first; the classic "Docker Containers" section stays in the
-  // page (Folder View and Unraid's own scripts keep working) and can be switched back to.
+  // page (Unraid's own scripts keep working) and can be switched back to.
   function embedInDockerTab() {
     var content = root.parentNode;
     if (!content || !/^\/Docker\/?$/.test(location.pathname)) return;
