@@ -274,27 +274,3 @@ function ch_folder_icon_catalog() {
   }
   return ['base' => CH_FI_RAW, 'repo' => 'https://github.com/' . CH_FI_REPO, 'collections' => $out];
 }
-
-// set (or clear with '') the icon of a Folder View folder; every other field stays exactly as it is
-function ch_folder_set_icon($id, $url) {
-  $id = (string)$id;
-  $url = trim((string)$url);
-  if ($url !== '' && !preg_match('~^https?://~i', $url)) throw new Exception('Please enter an http(s) address');
-  $file = ch_folder_file();
-  if (!$file || !is_file($file)) throw new Exception('Folders need the Folder View plugin');
-  $lock = fopen("$file.lock", 'c');
-  if ($lock) flock($lock, LOCK_EX);
-  try {
-    // decode as objects, so {} stays {} and [] stays []
-    $data = json_decode((string)@file_get_contents($file));
-    if (!is_object($data)) throw new Exception('Could not read the Folder View folders');
-    if ($id === '' || !isset($data->{$id}) || !is_object($data->{$id})) throw new Exception('This folder does not exist any more');
-    $data->{$id}->icon = $url;
-    file_put_contents("$file.tmp", json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
-    rename("$file.tmp", $file);
-  } finally {
-    if ($lock) { flock($lock, LOCK_UN); fclose($lock); }
-  }
-  $name = $data->{$id}->name ?? $id;
-  return $url === '' ? "Logo of folder $name removed" : "Logo of folder $name saved";
-}

@@ -52,6 +52,35 @@ try {
     case 'folder_move':
       ch_post();
       ch_out(ch_folder_move((array)($_POST['names'] ?? []), ch_req('folder'), ch_req('new_name')));
+    case 'folder_create':
+      ch_post();
+      ch_out(ch_folder_create(ch_req('name')));
+    case 'folder_update':
+      ch_post();
+      $p = [];
+      foreach (['name', 'regex'] as $k) if (isset($_POST[$k])) $p[$k] = (string)$_POST[$k];
+      ch_out(ch_folder_update(ch_req('folder'), $p));
+    case 'folder_delete':
+      ch_post();
+      ch_out(ch_folder_delete(ch_req('folder')));
+    case 'folder_order':
+      ch_post();
+      ch_out(ch_folder_order(array_map('strval', (array)($_POST['ids'] ?? []))));
+    case 'folder_import':
+      ch_post();
+      ch_out(ch_folders_reimport());
+    case 'folder_icon_file':
+      $f = ch_folder_icon_file(ch_req('id'));
+      if (!$f) { http_response_code(404); exit; }
+      $data = file_get_contents($f);
+      $type = (new finfo(FILEINFO_MIME_TYPE))->buffer($data) ?: 'image/png';
+      if (stripos(substr($data, 0, 300), '<svg') !== false) $type = 'image/svg+xml';
+      if (strpos($type, 'image/') !== 0) $type = 'application/octet-stream';
+      header('Content-Type: ' . $type);
+      header('Cache-Control: max-age=604800');
+      header("Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'");
+      echo $data;
+      exit;
     case 'settings':
       ch_post();
       $s = ch_settings();
