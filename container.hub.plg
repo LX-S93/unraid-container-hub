@@ -2,8 +2,8 @@
 <!DOCTYPE PLUGIN [
 <!ENTITY name      "container.hub">
 <!ENTITY author    "LX-S93">
-<!ENTITY version   "2026.11.15">
-<!ENTITY md5       "a0a9eb32589dbd0161d1f428e22ccbbe">
+<!ENTITY version   "2026.11.30">
+<!ENTITY md5       "3cb76b914ac5c128fdffe302fbac2a4d">
 <!ENTITY github    "LX-S93/unraid-container-hub">
 <!ENTITY gitURL    "https://raw.githubusercontent.com/&github;/main">
 <!ENTITY pluginURL "&gitURL;/&name;.plg">
@@ -13,6 +13,10 @@
 <PLUGIN name="&name;" author="&author;" version="&version;" pluginURL="&pluginURL;" support="https://github.com/&github;/issues" project="https://github.com/&github;" min="7.0.0" icon="cubes" launch="Docker">
 
 <CHANGES>
+### 2026.11.30
+- Put containers into Folder View folders right from Container Hub: folder picker in the details panel, drag and drop onto a folder header, "Move to folder …" for selected containers, create new folders inline
+- Container updates run in the background: the output opens in a small window that can be minimized to a tray at the bottom; further updates are queued and run one after the other
+- Logos page: new "Folder logos" section with a gallery of hernandito's animated folder icons (six colour collections, searchable); container rows get a "Gallery …" button too
 ### 2026.11.15
 - Force update is visible without Advanced view: under the image tag in the list, in the details panel and for selected containers
 - Asks for confirmation first, then runs Unraid's own update (pull again and recreate)
