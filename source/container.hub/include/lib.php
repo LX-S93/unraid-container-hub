@@ -55,11 +55,89 @@ function ch_folders() {
     $out = [];
     foreach (ch_json_read($f, []) as $id => $fo) {
       $out[] = ['id' => (string)$id, 'name' => $fo['name'] ?? (string)$id, 'icon' => $fo['icon'] ?? '',
-        'containers' => array_values($fo['containers'] ?? []), 'regex' => $fo['regex'] ?? ''];
+        'containers' => array_values($fo['containers'] ?? []), 'regex' => $fo['regex'] ?? '', 'by_regex' => []];
     }
     return ['source' => $p, 'folders' => $out];
   }
   return ['source' => null, 'folders' => []];
+}
+
+function ch_folder_file() {
+  foreach (['folder.view3', 'folder.view2', 'folder.view'] as $p) {
+    $f = "/boot/config/plugins/$p/docker.json";
+    if (is_file($f)) return $f;
+  }
+  foreach (['folder.view3', 'folder.view2', 'folder.view'] as $p) {
+    // plugin installed, but no folder saved yet
+    if (is_dir("/usr/local/emhttp/plugins/$p")) return "/boot/config/plugins/$p/docker.json";
+  }
+  return null;
+}
+
+// same id format as Folder View
+function ch_folder_id() {
+  return substr(str_replace(['+', '/', '='], '', base64_encode(random_bytes(15))), 0, 20);
+}
+
+// Put containers into a Folder View folder (or take them out of every folder with $target = '').
+// A container is in one folder afterwards; all other fields of the folders stay as they are.
+function ch_folder_move(array $names, $target, $newName = '') {
+  $names = array_values(array_unique(array_filter(array_map('strval', $names), 'strlen')));
+  if (!$names) throw new Exception('No container selected');
+  $file = ch_folder_file();
+  if (!$file) throw new Exception('Folders need the Folder View plugin');
+  @mkdir(dirname($file), 0777, true);
+  $lock = fopen("$file.lock", 'c');
+  if ($lock) flock($lock, LOCK_EX);
+  try {
+    $data = is_file($file) ? json_decode((string)@file_get_contents($file), true) : [];
+    if (!is_array($data)) throw new Exception('Could not read the Folder View folders');
+    $newName = trim($newName);
+    if ($newName !== '') {
+      foreach ($data as $id => $fo) {
+        if (strcasecmp($fo['name'] ?? '', $newName) === 0) { $target = (string)$id; $newName = ''; break; }
+      }
+    }
+    if ($newName !== '') {
+      do { $target = ch_folder_id(); } while (isset($data[$target]));
+      // the defaults of Folder View's "Add folder" form
+      $data[$target] = ['name' => $newName, 'icon' => '', 'settings' => [
+        'preview' => 1, 'preview_hover' => false, 'preview_update' => true, 'preview_text_width' => '',
+        'preview_grayscale' => false, 'preview_webui' => true, 'preview_logs' => true, 'preview_console' => true,
+        'preview_vertical_bars' => false, 'context' => 1, 'context_trigger' => 0, 'context_graph' => 1,
+        'context_graph_time' => 60, 'preview_border' => true, 'preview_border_color' => '', 'update_column' => false,
+        'default_action' => false, 'expand_tab' => false, 'override_default_actions' => false, 'expand_dashboard' => false,
+      ], 'regex' => '', 'containers' => [], 'actions' => []];
+    }
+    $target = (string)$target;
+    if ($target !== '' && !isset($data[$target])) throw new Exception('This folder does not exist any more');
+    $stuck = [];
+    foreach ($data as $id => &$fo) {
+      $list = array_values(array_diff(array_map('strval', (array)($fo['containers'] ?? [])), $names));
+      if ((string)$id === $target) $list = array_merge($list, $names);
+      $fo['containers'] = $list;
+      // a folder regex keeps pulling matching containers in
+      $rx = (string)($fo['regex'] ?? '');
+      if ($rx !== '' && (string)$id !== $target) {
+        foreach ($names as $n) if (@preg_match('/' . str_replace('/', '\/', $rx) . '/i', $n)) $stuck[$n] = $fo['name'] ?? (string)$id;
+      }
+    }
+    unset($fo);
+    // keep JSON objects as objects ({} must not turn into [])
+    $out = (object)[];
+    foreach ($data as $id => $fo) {
+      foreach (['settings'] as $k) if (isset($fo[$k]) && $fo[$k] === []) $fo[$k] = (object)[];
+      $out->{$id} = $fo;
+    }
+    file_put_contents("$file.tmp", json_encode($out, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+    rename("$file.tmp", $file);
+  } finally {
+    if ($lock) { flock($lock, LOCK_UN); fclose($lock); }
+  }
+  $what = count($names) > 1 ? count($names) . ' containers' : $names[0];
+  $msg = $target === '' ? "$what removed from folders" : "$what moved to " . ($data[$target]['name'] ?? 'folder');
+  foreach ($stuck as $n => $fn) $msg .= " · $n still shows in $fn (folder regex)";
+  return ['message' => $msg, 'folder' => $target];
 }
 
 // details docker ps/getDockerContainers does not give us (no environment variables!)
@@ -163,13 +241,13 @@ function ch_state() {
   foreach ($folders['folders'] as &$f) {
     if ($f['regex'] === '') continue;
     foreach ($list as $c) {
-      if (!in_array($c['name'], $f['containers']) && @preg_match('/' . str_replace('/', '\/', $f['regex']) . '/i', $c['name'])) $f['containers'][] = $c['name'];
+      if (!in_array($c['name'], $f['containers']) && @preg_match('/' . str_replace('/', '\/', $f['regex']) . '/i', $c['name'])) { $f['containers'][] = $c['name']; $f['by_regex'][] = $c['name']; }
     }
   }
   unset($f);
   ch_maybe_scan_icons($list, $icons);
   return [
-    'containers' => $list, 'folders' => $folders['folders'], 'folder_source' => $folders['source'],
+    'containers' => $list, 'folders' => $folders['folders'], 'folder_source' => $folders['source'] ?: (ch_folder_file() ? 'new' : null),
     'networks' => ch_networks(), 'host_mem_mb' => ch_host_mem_mb(), 'missing_icons' => $missing,
     'toolkit' => is_dir('/usr/local/emhttp/plugins/docker.toolkit'), 'time' => time(),
   ];

@@ -132,6 +132,15 @@
 .ch-groupsel{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--mu);margin-left:8px}
 .ch-groupsel select{margin:0;height:30px;min-width:0;width:auto;padding:0 6px}
 .ch-bulk{display:inline-flex;align-items:center;gap:6px;font-size:12px}
+.ch-folderpick{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+.ch-folderpick select{margin:0;height:30px;min-width:0;width:auto;max-width:220px;padding:0 6px}
+.ch-folderpick select[hidden],.ch-newfolder[hidden]{display:none}
+.ch-newfolder{display:inline-flex;align-items:center;gap:6px}
+.ch-newfolder input{margin:0;height:30px;width:160px;padding:0 8px}
+.ch-table tr.row[draggable]{cursor:grab}
+.ch-table tr.row.ch-dragging{opacity:.45}
+.ch-dnd .ch-table tbody.grp[data-fid] tr.ghead td{outline:1px dashed var(--line2);outline-offset:-3px}
+.ch-table tbody.grp.ch-drop tr.ghead td{background:var(--info-bg);outline:2px solid var(--info);outline-offset:-2px}
 .ch-table tr.ghead td{background:var(--s3);padding:6px 10px;border-top:1px solid var(--line2)}
 .ch-table tbody.grp:first-of-type tr.ghead td{border-top:0}
 .ch-ghead{display:flex;align-items:center;gap:8px;min-height:32px;flex-wrap:wrap}

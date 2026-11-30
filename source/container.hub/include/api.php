@@ -44,6 +44,9 @@ try {
     case 'icon_reset':
       ch_post();
       ch_out(['message' => ch_icon_reset(ch_req('name'))]);
+    case 'folder_move':
+      ch_post();
+      ch_out(ch_folder_move((array)($_POST['names'] ?? []), ch_req('folder'), ch_req('new_name')));
     case 'settings':
       ch_post();
       $s = ch_settings();
