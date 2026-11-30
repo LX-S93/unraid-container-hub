@@ -14,6 +14,7 @@ A modern container view for Unraid 7 that replaces the list in the **Docker** ta
 - **Details panel** – start/stop/restart/pause, WebUI, console, log window, edit, update or force update, autostart switch, IPs/MACs, ports, volumes, live logs, and "restart together with dependent containers".
 - **Updates in the background** – an update opens in a small window you can minimize to a tab at the bottom of the screen and reopen any time, while you keep working. Further updates are queued and run one after the other. On Unraid 7.4 and newer, Unraid's own task tray is used instead.
 - **Automatic logos** – containers without a logo get one from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons) or [selfh.st icons](https://github.com/selfhst/icons). Safe matches are applied automatically, uncertain ones (GitHub project avatar, WebUI favicon) wait for your OK. You can paste your own image address. Optionally the logo is written into the Unraid template, so the Docker tab, Folder View and dashboard show it too.
+- **Animated folder icons** – on the Logos page, pick a logo for each Folder View folder (or a container) from a gallery of [hernandito's animated Docker folder icons](https://github.com/hernandito/unRAID-Docker-Folder-Animated-Icons---Alternate-Colors) – six colour collections, searchable. The icons are loaded from GitHub, not shipped with the plugin.
 
 Everything uses Unraid's own Docker functions (start/stop, update window, console, autostart), so templates and settings stay compatible with the Docker tab.
 
@@ -49,7 +50,7 @@ Removing the plugin keeps this folder. Logos written into templates stay; *Remov
 
 ## Credits
 
-Logos come from the dashboard-icons (homarr-labs) and selfh.st icon collections; all logos remain property of their owners.
+Logos come from the dashboard-icons (homarr-labs) and selfh.st icon collections; all logos remain property of their owners. The animated folder icons are by [hernandito](https://github.com/hernandito/unRAID-Docker-Folder-Animated-Icons---Alternate-Colors); Container Hub only links to them.
 
 ## License
 

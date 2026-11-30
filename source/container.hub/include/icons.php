@@ -240,3 +240,61 @@ function ch_maybe_scan_icons($list, $icons) {
   ch_json_write(CH_TMP . '/scan.json', $meta);
   exec('nohup php ' . escapeshellarg(__DIR__ . '/icons_cli.php') . ' >/dev/null 2>&1 &');
 }
+
+// ---------- folder icons: hernandito's animated "Docker Folder" icons ----------
+// The repository has no license file, so the icons are not shipped with the plugin: the gallery
+// only lists the file names and the folder points to the raw GitHub address, like the README there does.
+const CH_FI_REPO = 'hernandito/unRAID-Docker-Folder-Animated-Icons---Alternate-Colors';
+const CH_FI_RAW = 'https://raw.githubusercontent.com/' . CH_FI_REPO . '/master/';
+const CH_FI_COLLECTIONS = ['Pale-Collection' => 'Pale', 'Blue-Collection' => 'Blue', 'Yellow-Collection' => 'Yellow',
+  'Orange-Flat-Collection' => 'Orange flat', 'Grey-Flat-Collection' => 'Grey flat', 'Dark-Grey-Flat-Collection' => 'Dark grey flat'];
+
+// file list per collection: from GitHub (cached for a week in RAM), else the list shipped with the plugin
+function ch_folder_icon_catalog() {
+  @mkdir(CH_TMP, 0777, true);
+  $cache = CH_TMP . '/folder_icons.json';
+  $cols = null;
+  if (is_file($cache) && filemtime($cache) > time() - 7 * 86400) $cols = ch_json_read($cache, [])['collections'] ?? null;
+  if (!$cols) {
+    [$tree] = ch_fetch('https://api.github.com/repos/' . CH_FI_REPO . '/git/trees/master?recursive=1', 30);
+    $fresh = [];
+    foreach ((json_decode((string)$tree, true)['tree'] ?? []) as $e) {
+      if (($e['type'] ?? '') === 'blob' && preg_match('~^([A-Za-z-]+-Collection)/([^/]+\.svg)$~i', $e['path'] ?? '', $m) && isset(CH_FI_COLLECTIONS[$m[1]])) $fresh[$m[1]][] = $m[2];
+    }
+    if ($fresh) { $cols = $fresh; ch_json_write($cache, ['collections' => $cols]); }
+    elseif (is_file($cache)) $cols = ch_json_read($cache, [])['collections'] ?? null;
+  }
+  if (!$cols) $cols = ch_json_read(__DIR__ . '/folder_icons.json', [])['collections'] ?? [];
+  $out = [];
+  foreach (CH_FI_COLLECTIONS as $dir => $label) {
+    if (empty($cols[$dir])) continue;
+    $files = array_values(array_unique($cols[$dir]));
+    natcasesort($files);
+    $out[] = ['id' => $dir, 'label' => $label, 'icons' => array_values($files)];
+  }
+  return ['base' => CH_FI_RAW, 'repo' => 'https://github.com/' . CH_FI_REPO, 'collections' => $out];
+}
+
+// set (or clear with '') the icon of a Folder View folder; every other field stays exactly as it is
+function ch_folder_set_icon($id, $url) {
+  $id = (string)$id;
+  $url = trim((string)$url);
+  if ($url !== '' && !preg_match('~^https?://~i', $url)) throw new Exception('Please enter an http(s) address');
+  $file = ch_folder_file();
+  if (!$file || !is_file($file)) throw new Exception('Folders need the Folder View plugin');
+  $lock = fopen("$file.lock", 'c');
+  if ($lock) flock($lock, LOCK_EX);
+  try {
+    // decode as objects, so {} stays {} and [] stays []
+    $data = json_decode((string)@file_get_contents($file));
+    if (!is_object($data)) throw new Exception('Could not read the Folder View folders');
+    if ($id === '' || !isset($data->{$id}) || !is_object($data->{$id})) throw new Exception('This folder does not exist any more');
+    $data->{$id}->icon = $url;
+    file_put_contents("$file.tmp", json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+    rename("$file.tmp", $file);
+  } finally {
+    if ($lock) { flock($lock, LOCK_UN); fclose($lock); }
+  }
+  $name = $data->{$id}->name ?? $id;
+  return $url === '' ? "Logo of folder $name removed" : "Logo of folder $name saved";
+}
