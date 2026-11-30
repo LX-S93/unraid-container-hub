@@ -33,6 +33,11 @@ try {
     case 'icons':
       ch_out(['icons' => ch_json_read(CH_CFG . '/icons.json', []), 'settings' => ch_settings(),
         'scan' => ch_json_read(CH_TMP . '/scan.json', [])]);
+    case 'folder_icons':
+      ch_out(ch_folder_icon_catalog());
+    case 'folder_icon':
+      ch_post();
+      ch_out(['message' => ch_folder_set_icon(ch_req('folder'), ch_req('url'))]);
     case 'icons_scan':
       ch_post();
       ch_out(['result' => ch_icons_scan(null, ch_req('force') === '1')]);

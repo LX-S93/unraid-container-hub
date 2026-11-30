@@ -54,6 +54,7 @@
       (k ? '<span class="ch-dot"></span>' : '') + (upd ? '<span class="ch-avupd" title="Update available">' + I.up + '</span>' : '') + '</span>';
   }
   var I = {
+    folder: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v8.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg>',
     search: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
     play: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>',
     stop: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>',
@@ -399,6 +400,7 @@
         '<span class="ch-chip ' + label[1] + '">' + label[0] + (e.source && (stt === 'auto' || stt === 'manual') ? ' · ' + esc(e.source) : '') + '</span>' +
         '<div class="ch-cands">' + cands + '</div>' +
         '<div class="ch-urlin"><input type="url" placeholder="Image address (https://…)" aria-label="Logo address for ' + esc(c.name) + '" data-n="' + esc(c.name) + '"><button type="button" class="ch-btn sm" data-act="icon-url" data-n="' + esc(c.name) + '">Use</button>' +
+        '<button type="button" class="ch-btn sm" data-act="gal-open" data-n="' + esc(c.name) + '" title="Animated icons by hernandito">Gallery …</button>' +
         (stt === 'auto' || stt === 'manual' ? '<button type="button" class="ch-btn sm" data-act="icon-reset" data-n="' + esc(c.name) + '">Remove</button>' : '') + '</div></div>';
     }).join('');
     var withUnraid = S.data.containers.filter(function (c) { return c.icon_src === 'unraid' && !ic[c.name]; }).length;
@@ -407,6 +409,7 @@
       '<div style="flex:999 1 560px;min-width:0"><div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:12px"><b>' + S.data.missing_icons + ' without a logo</b>' +
       '<span class="ch-muted" style="font-size:12px">' + withUnraid + ' containers already have one from their template and are left alone · last search: ' + esc(last) + '</span><span class="ch-grow"></span>' +
       '<button type="button" class="ch-btn pri" data-act="icon-scan"' + (S.busy ? ' disabled' : '') + '>' + (S.busy ? 'Searching …' : 'Search now') + '</button></div>' +
+      folderLogos() +
       (rows || '<div class="ch-empty">Every container has a logo.</div>') + '</div>' +
       '<div class="ch-panel" style="flex:1 1 280px;max-width:400px"><h3>How logos are found</h3><ol class="ch-steps">' +
         '<li><b>1</b><span><strong>Icon collections</strong> – image and container name are matched against dashboard-icons and selfh.st (about 3,000 self-hosted apps).</span></li>' +
@@ -419,6 +422,92 @@
         setting('write_template', set.write_template, 'Write logos into the Unraid templates', 'so the Docker tab, Folder View and dashboard show them too (templates are backed up first)') +
       '</div></div>';
   }
+  // logos of the Folder View folders, with the animated folder icon gallery
+  function folderLogos() {
+    var fs = hasFolders() ? (S.data.folders || []).slice().sort(function (a, b) { return natural(a.name, b.name); }) : [];
+    if (!fs.length) return '';
+    if (S.q) fs = fs.filter(function (f) { return f.name.toLowerCase().indexOf(S.q) >= 0; });
+    return '<div class="ch-lsec"><b>Folder logos</b><span class="ch-muted" style="font-size:12px">saved in Folder View, so the classic Docker tab shows them too</span></div>' +
+      fs.map(function (f) {
+        return '<div class="ch-lrow"><div class="who"><span class="ch-fav">' + (f.icon ? '<img src="' + esc(f.icon) + '" alt="" loading="lazy" onerror="this.remove()">' : I.folder) + '</span>' +
+          '<div style="min-width:0"><b>' + esc(f.name) + '</b><span class="ch-muted">' + f.containers.length + ' container' + (f.containers.length === 1 ? '' : 's') + '</span></div></div>' +
+          '<span class="ch-chip ' + (f.icon ? 'ok' : '') + '">' + (f.icon ? 'has a logo' : 'no logo') + '</span>' +
+          '<div class="ch-cands"><button type="button" class="ch-btn sm pri" data-act="gal-open" data-fid="' + esc(f.id) + '">Choose animated icon …</button></div>' +
+          '<div class="ch-urlin"><input type="url" placeholder="Image address (https://…)" aria-label="Logo address for folder ' + esc(f.name) + '"><button type="button" class="ch-btn sm" data-act="ficon-url" data-fid="' + esc(f.id) + '">Use</button>' +
+          (f.icon ? '<button type="button" class="ch-btn sm" data-act="ficon-set" data-fid="' + esc(f.id) + '" data-u="">Remove</button>' : '') + '</div></div>';
+      }).join('') +
+      '<div class="ch-lsec"><b>Container logos</b></div>';
+  }
+  function setFolderIcon(fid, url) {
+    return apiPost('folder_icon', { folder: fid, url: url }).done(function (r) { toast(r.message); })
+      .fail(function (x) { toast(err(x), true); }).always(function () { load(); });
+  }
+
+  /* ---------- gallery: hernandito's animated folder icons ---------- */
+  // only file names come from the server; the images load straight from GitHub (the repo has no license to ship them)
+  var G = { el: null, cat: null, col: store.get('galcol', 'Pale-Collection'), q: '', target: null };
+  function galName(f) { return f.replace(/\.svg$/i, '').replace(/^(pale|blue|yellow|orange|grey|darkgrey|dark-grey)-/i, '').replace(/[-_]+/g, ' '); }
+  function galUrl(col, f) { return G.cat.base + col + '/' + encodeURIComponent(f); }
+  function openGallery(target) {
+    G.target = target; G.q = '';
+    if (!G.el) {
+      G.el = document.createElement('div');
+      G.el.className = 'ch ch-galroot ' + (root.classList.contains('ch-dark') ? 'ch-dark' : 'ch-light');
+      document.body.appendChild(G.el);
+      $(G.el).on('click', '[data-gact]', function (ev) {
+        var a = $(this).data('gact');
+        if (a === 'close' || (a === 'shade' && ev.target === this)) closeGallery();
+        else if (a === 'col') { G.col = String($(this).data('c')); store.set('galcol', G.col); G.q = ''; $(G.el).find('.ch-gal-q').val(''); galGrid(); }
+        else if (a === 'pick') pickIcon(String($(this).data('u')));
+      });
+      $(G.el).on('input', '.ch-gal-q', function () { G.q = $.trim(this.value).toLowerCase(); galGrid(); });
+      $(G.el).on('keydown', function (ev) { if (ev.key === 'Escape') { ev.stopPropagation(); closeGallery(); } });
+    }
+    G.el.hidden = false;
+    G.el.innerHTML = '<div class="ch-gal-shade" data-gact="shade"><div class="ch-gal" role="dialog" aria-modal="true" aria-label="Animated icons">' +
+      '<div class="ch-gal-head"><b>Logo for ' + esc(target.label) + '</b><span class="ch-grow"></span>' +
+        '<button type="button" class="ch-gal-x" data-gact="close" aria-label="Close">×</button></div>' +
+      '<div class="ch-gal-bar"><div class="ch-gal-cols"></div><input type="search" class="ch-gal-q" placeholder="Search all collections" aria-label="Search icons"></div>' +
+      '<div class="ch-gal-grid"><div class="ch-empty">Loading icons …</div></div>' +
+      '<div class="ch-gal-foot ch-muted">Animated icons by hernandito – <a href="https://github.com/hernandito/unRAID-Docker-Folder-Animated-Icons---Alternate-Colors" target="_blank" rel="noopener">unRAID Docker Folder Animated Icons</a>. They load from GitHub; the folder keeps that address.</div>' +
+      '</div></div>';
+    if (G.cat) galGrid();
+    else api('folder_icons').done(function (r) { G.cat = r; if (!G.el.hidden) galGrid(); })
+      .fail(function (x) { $(G.el).find('.ch-gal-grid').html('<div class="ch-empty">Could not load the icon list: ' + esc(err(x)) + '</div>'); });
+    $(G.el).find('.ch-gal-q').focus();
+  }
+  function closeGallery() { if (G.el) { G.el.hidden = true; G.el.innerHTML = ''; } G.target = null; }
+  function galGrid() {
+    var cols = G.cat.collections || [];
+    if (!cols.length) { $(G.el).find('.ch-gal-grid').html('<div class="ch-empty">No icons found.</div>'); return; }
+    if (!cols.filter(function (c) { return c.id === G.col; }).length) G.col = cols[0].id;
+    $(G.el).find('.ch-gal-cols').html(cols.map(function (c) {
+      var on = !G.q && c.id === G.col;
+      return '<button type="button" class="ch-gal-col' + (on ? ' on' : '') + '" data-gact="col" data-c="' + esc(c.id) + '" aria-pressed="' + on + '">' +
+        '<img src="' + esc(galUrl(c.id, c.icons.filter(function (f) { return /^[a-z]/.test(f); })[0] || c.icons[0])) + '" alt="">' + esc(c.label) + '</button>';
+    }).join(''));
+    var items = [];
+    cols.forEach(function (c) {
+      if (G.q ? false : c.id !== G.col) return;
+      c.icons.forEach(function (f) {
+        var nm = galName(f);
+        if (!G.q || nm.toLowerCase().indexOf(G.q) >= 0 || f.toLowerCase().indexOf(G.q) >= 0) items.push({ c: c, f: f, nm: nm });
+      });
+    });
+    $(G.el).find('.ch-gal-grid').html(items.length ? items.map(function (x) {
+      return '<button type="button" class="ch-gal-ic" data-gact="pick" data-u="' + esc(galUrl(x.c.id, x.f)) + '" title="' + esc(x.c.label + ' · ' + x.f) + '">' +
+        '<img src="' + esc(galUrl(x.c.id, x.f)) + '" alt="" loading="lazy"><span>' + esc(x.nm) + '</span>' + (G.q ? '<small>' + esc(x.c.label) + '</small>' : '') + '</button>';
+    }).join('') : '<div class="ch-empty">No icon matches “' + esc(G.q) + '”.</div>');
+  }
+  function pickIcon(url) {
+    var t = G.target;
+    closeGallery();
+    if (!t) return;
+    if (t.fid != null) setFolderIcon(t.fid, url);
+    else apiPost('icon_apply', { name: t.name, url: url, source: 'hernandito' }).done(function (r) { toast(r.message); })
+      .fail(function (x) { toast(err(x), true); }).always(function () { S.icons = null; load(); });
+  }
+
   function setting(k, on, label, hint) {
     return '<label class="ch-set"><input type="checkbox" data-act="icon-setting" data-k="' + k + '"' + (on ? ' checked' : '') + '><span>' + label + '<small>' + hint + '</small></span></label>';
   }
@@ -862,6 +951,19 @@
         apiPost('icon_apply', { name: n, url: u, source: 'manual' }).done(function (r) { toast(r.message); })
           .fail(function (x) { toast(err(x), true); }).always(function () { S.icons = null; load(); });
         break;
+      case 'gal-open':
+        var gf = el.data('fid') != null ? String(el.data('fid')) : null;
+        var gfo = gf != null && (S.data.folders || []).filter(function (x) { return x.id === gf; })[0];
+        openGallery(gf != null ? { fid: gf, label: 'folder ' + (gfo ? gfo.name : gf) } : { name: n, label: n });
+        break;
+      case 'ficon-url':
+        var fu = $.trim(el.siblings('input').val());
+        if (!fu) { el.siblings('input').focus(); break; }
+        setFolderIcon(String(el.data('fid')), fu);
+        break;
+      case 'ficon-set':
+        setFolderIcon(String(el.data('fid')), String(el.data('u') || ''));
+        break;
       case 'icon-reset':
         apiPost('icon_reset', { name: n }).done(function (r) { toast(r.message); }).fail(function (x) { toast(err(x), true); }).always(function () { S.icons = null; load(); });
         break;
@@ -898,7 +1000,7 @@
     }
   });
   $(root).on('input', '#ch-q', function () { S.q = $.trim(this.value).toLowerCase(); render(); });
-  $(root).on('keydown', '.ch-urlin input', function (ev) { if (ev.key === 'Enter') $(this).siblings('[data-act=icon-url]').click(); });
+  $(root).on('keydown', '.ch-urlin input', function (ev) { if (ev.key === 'Enter') $(this).siblings('[data-act=icon-url],[data-act=ficon-url]').click(); });
   $(root).on('keydown', '.ch-newfolder input', function (ev) {
     if (ev.key === 'Enter') { ev.preventDefault(); $(this).siblings('[data-act=folder-create]').click(); }
     else if (ev.key === 'Escape') { ev.stopPropagation(); $(this).siblings('[data-act=folder-cancel]').click(); }
@@ -971,7 +1073,7 @@
   }
   function busyUi() {
     var a = document.activeElement;
-    return $('#ch-q').is(':focus') || (a && (a.tagName === 'SELECT' || $(a).closest('.ch-newfolder').length)) || root.classList.contains('ch-resizing') || !!S.drag;
+    return $('#ch-q').is(':focus') || (a && (a.tagName === 'SELECT' || $(a).closest('.ch-newfolder, .ch-urlin').length)) || root.classList.contains('ch-resizing') || !!S.drag;
   }
   /* ---------- inside the Docker tab: Container Hub replaces the classic list ---------- */
   // Unraid stacks all pages of the Docker menu in one .content box (or shows them as
