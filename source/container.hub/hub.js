@@ -555,11 +555,185 @@
     toast(label + ' ' + list.length + ' container' + (list.length > 1 ? 's' : '') + ' …');
     seq(list, function (c) { return act(c, a); }).always(function () { load(); });
   }
+  /* ---------- updates in the background (task window + tray at the bottom) ---------- */
+  // Unraid 7.4+ has its own task tray: there openDocker() can be minimized and recalled natively.
+  // On older versions the update window is a modal that blocks the page until it is done, so
+  // Container Hub runs the same Unraid command itself and shows it in a window that can be
+  // minimized to a tab at the bottom of the screen. Several updates are queued and run one
+  // after the other (Unraid allows only one update_container at a time).
+  var STARTCMD = '/webGui/include/StartCommand.php';
+  var nativeTray = typeof window.createTask === 'function';
+  var T = { jobs: [], view: null, seq: 0, nchan: false, poll: null };
+  var tasksEl = null;
+
+  function ownTasks() { return !nativeTray && typeof window.nchan_docker !== 'undefined' && window.nchan_docker && typeof window.nchan_docker.start === 'function'; }
+  function jobById(id) { return T.jobs.filter(function (j) { return j.id === id; })[0]; }
+  function curJob() { return T.jobs.filter(function (j) { return j.state === 'running' || j.state === 'waiting'; })[0]; }
+  function saveJobs() {
+    try {
+      sessionStorage.setItem('ch-jobs', JSON.stringify(T.jobs.filter(function (j) { return j.state !== 'done'; })
+        .map(function (j) { return { names: j.names, title: j.title, cmd: j.cmd, state: j.state }; })));
+    } catch (e) {}
+  }
+  function tasksShell() {
+    if (tasksEl) return tasksEl;
+    tasksEl = document.createElement('div');
+    tasksEl.className = 'ch-tasks ' + (root.classList.contains('ch-dark') ? 'ch-dark' : 'ch-light');
+    tasksEl.innerHTML =
+      '<div class="ch-tw" role="dialog" aria-label="Container update" hidden>' +
+        '<div class="ch-tw-head"><span class="ch-tw-title"></span><span class="ch-tw-state"></span>' +
+          '<button type="button" class="ch-tw-x" data-tact="min" title="Minimize – keeps running in the background">' +
+            '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 18h14"/></svg></button>' +
+        '</div>' +
+        '<div class="ch-tw-body"></div>' +
+        '<div class="ch-tw-foot"><span class="ch-tw-note ch-muted"></span><span class="ch-grow"></span>' +
+          '<button type="button" class="ch-tbtn" data-tact="min">Run in background</button>' +
+          '<button type="button" class="ch-tbtn pri" data-tact="dismiss">Close</button></div>' +
+      '</div>' +
+      '<div class="ch-tray" role="toolbar" aria-label="Container updates"></div>';
+    document.body.appendChild(tasksEl);
+    $(tasksEl).on('click', '[data-tact]', function () {
+      var a = $(this).data('tact'), id = +$(this).data('tid') || T.view;
+      if (a === 'min') showJob(null);
+      else if (a === 'show') showJob(T.view === id && !$(tasksEl).find('.ch-tw').prop('hidden') ? null : id);
+      else if (a === 'dismiss') dismissJob(id);
+    });
+    return tasksEl;
+  }
+  function stateLabel(j) {
+    return { queued: 'Queued', waiting: 'Waiting for another Docker task', running: 'In progress', done: 'Finished' }[j.state];
+  }
+  function renderTasks() {
+    var el = tasksShell(), w = $(el).find('.ch-tw'), j = T.view != null ? jobById(T.view) : null;
+    $(el).find('.ch-tray').html(T.jobs.map(function (x) {
+      var icon = x.state === 'done' ? '<span class="ch-tt-ok">&#10003;</span>' : x.state === 'queued' ? '<span class="ch-tt-q">&hellip;</span>' : '<span class="ch-tt-spin"></span>';
+      return '<span class="ch-ttab s-' + x.state + (T.view === x.id && j ? ' on' : '') + '">' +
+        '<button type="button" class="ch-tt-main" data-tact="show" data-tid="' + x.id + '" title="' + esc(x.title + ' – ' + stateLabel(x)) + '">' + icon + '<span class="t">' + esc(x.title) + '</span></button>' +
+        (x.state === 'done' || x.state === 'queued' ? '<button type="button" class="ch-tt-x" data-tact="dismiss" data-tid="' + x.id + '" title="' + (x.state === 'queued' ? 'Cancel' : 'Remove') + '">×</button>' : '') +
+        '</span>';
+    }).join(''));
+    document.body.classList.toggle('ch-has-tray', T.jobs.length > 0);
+    if (!j) { w.prop('hidden', true); return; }
+    w.prop('hidden', false).attr('data-state', j.state);
+    w.find('.ch-tw-title').text(j.title);
+    w.find('.ch-tw-state').text(stateLabel(j));
+    var body = w.find('.ch-tw-body')[0];
+    $(body).children().each(function () { this.hidden = this !== j.log; });
+    var queued = T.jobs.filter(function (x) { return x.state === 'queued'; }).length;
+    w.find('.ch-tw-note').text(j.state === 'queued' ? 'Starts when the current update is finished.' : queued ? queued + ' more update' + (queued > 1 ? 's' : '') + ' queued' : '');
+    w.find('[data-tact=dismiss]').text(j.state === 'queued' ? 'Cancel' : 'Close').prop('hidden', j.state === 'running' || j.state === 'waiting');
+    w.find('.ch-tbtn[data-tact=min]').prop('hidden', j.state === 'done');
+  }
+  function showJob(id) {
+    T.view = id;
+    renderTasks();
+    if (id != null) { var b = $(tasksEl).find('.ch-tw-body')[0]; b.scrollTop = b.scrollHeight; }
+  }
+  function dismissJob(id) {
+    var j = jobById(id);
+    if (!j || j.state === 'running' || j.state === 'waiting') { showJob(null); return; }
+    T.jobs = T.jobs.filter(function (x) { return x !== j; });
+    if (j.log && j.log.parentNode) j.log.parentNode.removeChild(j.log);
+    if (T.view === id) T.view = null;
+    saveJobs();
+    renderTasks();
+  }
+  function addJob(names, state) {
+    var j = {
+      id: ++T.seq, names: names, state: state || 'queued',
+      title: names.length > 1 ? 'Updating ' + names.length + ' containers' : 'Updating ' + names[0],
+      cmd: 'update_container ' + names.map(encodeURIComponent).join('*'),
+      log: document.createElement('pre')
+    };
+    j.log.className = 'ch-tw-log';
+    tasksShell().querySelector('.ch-tw-body').appendChild(j.log);
+    T.jobs.push(j);
+    return j;
+  }
+  function nchan(on) {
+    if (on === T.nchan) return;
+    T.nchan = on;
+    try { if (on) window.nchan_docker.start(); else window.nchan_docker.stop(); } catch (e) {}
+  }
+  function nextJob() {
+    if (curJob()) return;
+    var j = T.jobs.filter(function (x) { return x.state === 'queued'; })[0];
+    if (!j) { setTimeout(function () { if (!curJob()) nchan(false); }, 2000); return; }
+    startJob(j);
+  }
+  // Unraid's /sub/docker handler writes into pre#swaltext and the last .logLine on the page,
+  // so the running job's log gets that id and moves to the end of the window body.
+  function bindLog(j) {
+    $('#swaltext').removeAttr('id');
+    j.log.id = 'swaltext';
+    j.log.parentNode.appendChild(j.log);
+  }
+  function startJob(j) {
+    j.state = 'waiting';
+    bindLog(j);
+    nchan(true);
+    saveJobs();
+    renderTasks();
+    unraid(STARTCMD, { cmd: j.cmd, start: 0 }).done(function (pid) {
+      if (+$.trim(pid) > 0) { j.state = 'running'; saveJobs(); renderTasks(); }
+      watchJob(j); // pid 0: another update_container is still running – wait for it, then try again
+    }).fail(function () { watchJob(j); });
+  }
+  function watchJob(j) {
+    clearTimeout(T.poll);
+    T.poll = setTimeout(function () {
+      unraid(STARTCMD, { cmd: j.cmd, pid: 1 }).done(function (pid) {
+        var busy = +$.trim(pid) > 0;
+        if (j.state === 'waiting') { if (busy) watchJob(j); else startJob(j); return; }
+        if (busy) { watchJob(j); return; }
+        finishJob(j);
+      }).fail(function () { watchJob(j); });
+    }, j.state === 'waiting' ? 3000 : 2000);
+  }
+  function finishJob(j) {
+    j.state = 'done';
+    if (j.log.id === 'swaltext') j.log.removeAttribute('id');
+    saveJobs();
+    renderTasks();
+    toast((j.names.length > 1 ? j.names.length + ' containers' : j.names[0]) + ' updated');
+    load();
+    nextJob();
+  }
   function update(names) {
     if (!names.length) return;
-    if (typeof window.openDocker !== 'function') { location.href = '/Docker'; return; }
-    window.openDocker('update_container ' + names.map(encodeURIComponent).join('*'), names.length > 1 ? 'Updating ' + names.length + ' containers' : 'Updating ' + names[0], '', 'chReload');
+    if (!ownTasks()) {
+      if (typeof window.openDocker !== 'function') { location.href = '/Docker'; return; }
+      window.openDocker('update_container ' + names.map(encodeURIComponent).join('*'), names.length > 1 ? 'Updating ' + names.length + ' containers' : 'Updating ' + names[0], '', 'chReload');
+      return;
+    }
+    var busy = !!curJob(), j = addJob(names);
+    if (busy) { toast('Queued: ' + j.title.replace(/^Updating /, '')); renderTasks(); }
+    else { T.view = j.id; nextJob(); }
+    saveJobs();
   }
+  // after leaving and coming back to the Docker page: pick up running and queued updates again
+  function resumeJobs() {
+    if (!ownTasks()) return;
+    var saved = [];
+    try { saved = JSON.parse(sessionStorage.getItem('ch-jobs') || '[]') || []; } catch (e) {}
+    if (!saved.length) return;
+    saved.forEach(function (s) {
+      if (!s || !s.names || !s.names.length) return;
+      var j = addJob(s.names, s.state === 'running' ? 'running' : 'queued');
+      if (j.state === 'running') {
+        j.log.innerHTML = '<p class="ch-muted">The page was reloaded – output continues from here.</p><p class="logLine"></p>';
+        bindLog(j);
+        nchan(true);
+        watchJob(j);
+      }
+    });
+    renderTasks();
+    nextJob();
+  }
+  $(window).on('beforeunload', function () {
+    // queued updates are started from this page; running ones continue on the server
+    if (T.jobs.some(function (j) { return j.state === 'queued'; })) return 'Queued container updates start only while this page is open.';
+  });
   // same command as Unraid's "force update": pull the tag again and recreate, even when no newer image is known
   function forceUpdate(names) {
     if (!names.length) { toast('Force update works only for containers with an Unraid template'); return; }
@@ -670,6 +844,7 @@
   $(root).on('input', '#ch-q', function () { S.q = $.trim(this.value).toLowerCase(); render(); });
   $(root).on('keydown', '.ch-urlin input', function (ev) { if (ev.key === 'Enter') $(this).siblings('[data-act=icon-url]').click(); });
   $(document).on('keydown', function (ev) {
+    if (ev.key === 'Escape' && tasksEl && T.view != null) { showJob(null); return; }
     if (ev.key === 'Escape' && S.sel && S.tab !== 'console') closeDrawer();
   });
 
@@ -754,6 +929,7 @@
   renderShell();
   load();
   loadStats();
+  resumeJobs();
   setInterval(function () { if (!document.hidden && !busyUi()) load(); }, 10000);
   setInterval(function () { if (!document.hidden && !busyUi()) loadStats(); }, 15000);
 })();

@@ -11,6 +11,7 @@ A modern container view for Unraid 7 that replaces the list in the **Docker** ta
 - **List view** – sortable table with CPU sparkline, memory against limit, network/IP, filters and bulk start/stop/restart/update/force update, and *Force update* under each image tag – no Advanced view needed.
 - **Network view** – one column per Docker network; containers that use `--network container:…` are shown under the container they depend on.
 - **Details panel** – start/stop/restart/pause, WebUI, console, log window, edit, update or force update, autostart switch, IPs/MACs, ports, volumes, live logs, and "restart together with dependent containers".
+- **Updates in the background** – an update opens in a small window you can minimize to a tab at the bottom of the screen and reopen any time, while you keep working. Further updates are queued and run one after the other. On Unraid 7.4 and newer, Unraid's own task tray is used instead.
 - **Automatic logos** – containers without a logo get one from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons) or [selfh.st icons](https://github.com/selfhst/icons). Safe matches are applied automatically, uncertain ones (GitHub project avatar, WebUI favicon) wait for your OK. You can paste your own image address. Optionally the logo is written into the Unraid template, so the Docker tab, Folder View and dashboard show it too.
 
 Everything uses Unraid's own Docker functions (start/stop, update window, console, autostart), so templates and settings stay compatible with the Docker tab.
