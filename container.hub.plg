@@ -2,8 +2,8 @@
 <!DOCTYPE PLUGIN [
 <!ENTITY name      "container.hub">
 <!ENTITY author    "LX-S93">
-<!ENTITY version   "2026.11.30">
-<!ENTITY md5       "3cb76b914ac5c128fdffe302fbac2a4d">
+<!ENTITY version   "2026.12.01">
+<!ENTITY md5       "0484a901352cc5848795cdbf79327823">
 <!ENTITY github    "LX-S93/unraid-container-hub">
 <!ENTITY gitURL    "https://raw.githubusercontent.com/&github;/main">
 <!ENTITY pluginURL "&gitURL;/&name;.plg">
