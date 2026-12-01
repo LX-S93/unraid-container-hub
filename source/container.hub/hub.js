@@ -200,10 +200,11 @@
     var run = cs.filter(function (c) { return c.running; }).length;
     var bad = cs.filter(function (c) { return status(c).k === 'bad'; });
     var upd = cs.filter(function (c) { return c.update; });
+    var updFree = upd.filter(canUpdate);
     var memUsed = 0;
     Object.keys(S.stats).forEach(function (k) { memUsed += S.stats[k].mem || 0; });
     var host = S.data.host_mem_mb || 0;
-    $('#ch-upd-wrap').html(upd.length ? '<button type="button" class="ch-btn upd" data-act="update-all">' + I.up + ' Update all (' + upd.length + ')</button>' : '');
+    $('#ch-upd-wrap').html(updFree.length ? '<button type="button" class="ch-btn upd" data-act="update-all">' + I.up + ' Update all (' + updFree.length + ')</button>' : '');
     var miss = S.data.missing_icons;
     $('#ch-logo-n').text(miss).prop('hidden', !miss);
     $('.ch-tab').each(function () { var on = $(this).data('v') === S.view; $(this).toggleClass('on', on).attr('aria-selected', on); });
@@ -248,6 +249,20 @@
 
   // Unraid offers "force update" only for template-managed containers (Advanced view on the Docker tab)
   function canForce(c) { return c.managed === 'dockerman' && !!c.template; }
+  // state of a container in the background update queue: 'queued', 'running' or '' (not in it).
+  // A finished job counts as running until the container list has been reloaded.
+  function jobFor(name) {
+    var r = '';
+    ((T && T.jobs) || []).forEach(function (j) {
+      if (j.names.indexOf(name) < 0) return;
+      if (j.state === 'running' || j.state === 'waiting' || (j.state === 'done' && j.refreshing)) r = 'running';
+      else if (j.state === 'queued' && !r) r = 'queued';
+    });
+    return r;
+  }
+  function canUpdate(c) { return c.update && !jobFor(c.name); }
+  function pendingLabel(js) { return js === 'queued' ? '&hellip; Queued' : '<span class="ch-tt-spin"></span> Updating&hellip;'; }
+  function pendingTitle(js) { return js === 'queued' ? 'Waiting in the update queue – starts when the current update is finished' : 'Update in progress'; }
 
   function row(c) {
     var st = status(c), s = S.stats[c.name], m = memOf(c), ip = primaryIp(c);
@@ -260,7 +275,9 @@
       '<td class="c-cpu">' + (s && c.running ? '<span class="ch-mono">' + s.cpu.toFixed(1) + ' %</span>' + spark(c.name) : '') + '</td>' +
       '<td class="c-mem">' + (m ? '<span class="ch-memcell">' + (m.lim ? '<span class="ch-bar"><i style="width:' + m.pct + '%;background:' + (m.pct > 85 ? 'var(--ac)' : 'var(--info)') + '"></i></span>' : '') + '<span class="ch-mono">' + fmtMb(m.used) + (m.lim ? ' / ' + fmtMb(m.lim) : '') + '</span></span>' : '') + '</td>' +
       '<td class="c-net ch-mono">' + esc(net) + (ip ? '<span class="ch-sub">' + esc(ip) + '</span>' : '') + '</td>' +
-      '<td class="c-upd">' + (c.update
+      '<td class="c-upd">' + (jobFor(c.name)
+        ? '<button type="button" class="ch-updbtn pending s-' + jobFor(c.name) + '" disabled title="' + pendingTitle(jobFor(c.name)) + '">' + pendingLabel(jobFor(c.name)) + '</button>'
+        : c.update
         ? '<button type="button" class="ch-updbtn" data-act="update" data-n="' + esc(c.name) + '" title="Install the new image for ' + esc(tagOf(c.image)) + '">' + I.up + ' Update</button>'
         : '<span class="ch-muted ch-mono" title="Image tag">' + esc(tagOf(c.image)) + '</span>' +
           (canForce(c) ? '<button type="button" class="ch-forcebtn" data-act="force" data-n="' + esc(c.name) + '" title="Pull ' + esc(tagOf(c.image)) + ' again and recreate the container">' + I.restart + ' Force update</button>' : '')) + '</td>' +
@@ -322,7 +339,7 @@
       if (!g.flat) {
         var run = g.items.filter(function (c) { return c.running; }).length;
         var bad = g.items.filter(function (c) { return status(c).k === 'bad'; }).length;
-        var upd = g.items.filter(function (c) { return c.update; }).length;
+        var upd = g.items.filter(canUpdate).length;
         body += '<tbody class="grp' + (closed ? ' closed' : '') + '"' + (g.fid != null && hasFolders() ? ' data-fid="' + esc(g.fid) + '"' : '') + '><tr class="ghead"><td colspan="8"><div class="ch-ghead">' +
           '<button type="button" class="ch-gtoggle" data-act="toggle" data-g="' + esc(g.key) + '" aria-expanded="' + !closed + '">' + I.chev +
           (g.icon ? '<img class="ch-ficon" src="' + esc(g.icon) + '" alt="" onerror="this.remove()">' : '') +
@@ -592,7 +609,8 @@
       : btn('do', 'start', I.play + ' Start')) +
       (c.url && c.running ? '<a class="ch-btn sm" href="' + esc(c.url) + '" target="_blank" rel="noopener">' + I.ext + ' WebUI</a>' : '') +
       (c.template ? btn('edit', '', I.edit + ' Edit') : '') +
-      (c.update ? btn('update', '', I.up + ' Update to newest ' + esc(tagOf(c.image)), 'upd') : (canForce(c) ? btn('force', '', I.restart + ' Force update') : ''));
+      (jobFor(c.name) ? '<button type="button" class="ch-btn sm upd pending" disabled title="' + pendingTitle(jobFor(c.name)) + '">' + pendingLabel(jobFor(c.name)) + '</button>'
+        : c.update ? btn('update', '', I.up + ' Update to newest ' + esc(tagOf(c.image)), 'upd') : (canForce(c) ? btn('force', '', I.restart + ' Force update') : ''));
 
     // the console tab keeps its iframe alive across re-renders
     if (!open && S.tab === 'console' && S.consoleFor === c.name && $('#ch-console').length) {
@@ -797,6 +815,7 @@
         '</span>';
     }).join(''));
     document.body.classList.toggle('ch-has-tray', T.jobs.length > 0);
+    syncQueueButtons();
     if (!j) { w.prop('hidden', true); return; }
     w.prop('hidden', false).attr('data-state', j.state);
     w.find('.ch-tw-title').text(j.title);
@@ -807,6 +826,14 @@
     w.find('.ch-tw-note').text(j.state === 'queued' ? 'Starts when the current update is finished.' : queued ? queued + ' more update' + (queued > 1 ? 's' : '') + ' queued' : '');
     w.find('[data-tact=dismiss]').text(j.state === 'queued' ? 'Cancel' : 'Close').prop('hidden', j.state === 'running' || j.state === 'waiting');
     w.find('.ch-tbtn[data-tact=min]').prop('hidden', j.state === 'done');
+  }
+  // the Update buttons in the list and details panel show the queue state, so redraw them when it changes
+  var queueSig = '';
+  function syncQueueButtons() {
+    var sig = T.jobs.map(function (j) { return j.names.join('*') + ':' + j.state + (j.refreshing ? '+' : ''); }).join('|');
+    if (sig === queueSig) return;
+    queueSig = sig;
+    if (S.data) render();
   }
   function showJob(id) {
     T.view = id;
@@ -876,6 +903,7 @@
   }
   function finishJob(j) {
     j.state = 'done';
+    j.refreshing = Date.now();
     if (j.log.id === 'swaltext') j.log.removeAttribute('id');
     saveJobs();
     renderTasks();
@@ -885,6 +913,11 @@
   }
   function update(names) {
     if (!names.length) return;
+    if (ownTasks()) {
+      var had = names.length;
+      names = names.filter(function (n) { return !jobFor(n); });
+      if (!names.length) { toast(had > 1 ? 'These containers are already in the update queue' : 'Already in the update queue'); return; }
+    }
     if (!ownTasks()) {
       if (typeof window.openDocker !== 'function') { location.href = '/Docker'; return; }
       window.openDocker('update_container ' + names.map(encodeURIComponent).join('*'), names.length > 1 ? 'Updating ' + names.length + ' containers' : 'Updating ' + names[0], '', 'chReload');
@@ -952,7 +985,7 @@
         if (!gs) break;
         if (a === 'group-start') runMany(gs.items.filter(function (x) { return !x.running; }), 'start', 'Starting');
         else if (a === 'group-stop') runMany(gs.items.filter(function (x) { return x.running; }), 'stop', 'Stopping');
-        else update(gs.items.filter(function (x) { return x.update; }).map(function (x) { return x.name; }));
+        else update(gs.items.filter(canUpdate).map(function (x) { return x.name; }));
         break;
       case 'open': if (n) openDrawer(n); break;
       case 'close': closeDrawer(); break;
@@ -970,8 +1003,8 @@
         break;
       case 'bulk':
         var sel = S.data.containers.filter(function (x) { return S.checked[x.name]; }), ba = el.data('a');
-        if (ba === 'update') update(sel.filter(function (x) { return x.update; }).map(function (x) { return x.name; }));
-        else if (ba === 'force') forceUpdate(sel.filter(canForce).map(function (x) { return x.name; }));
+        if (ba === 'update') update(sel.filter(canUpdate).map(function (x) { return x.name; }));
+        else if (ba === 'force') forceUpdate(sel.filter(function (x) { return canForce(x) && !jobFor(x.name); }).map(function (x) { return x.name; }));
         else runMany(sel.filter(function (x) { return ba === 'start' ? !x.running : x.running; }), ba, { start: 'Starting', stop: 'Stopping', restart: 'Restarting' }[ba]);
         break;
       case 'uncheck': S.checked = {}; render(); break;
@@ -984,9 +1017,9 @@
       case 'folder-cancel':
         render();
         break;
-      case 'update': ev.stopPropagation(); if (c) update([c.name]); break;
-      case 'force': ev.stopPropagation(); if (c && canForce(c)) forceUpdate([c.name]); break;
-      case 'update-all': update(S.data.containers.filter(function (x) { return x.update; }).map(function (x) { return x.name; })); break;
+      case 'update': ev.stopPropagation(); if (c && !jobFor(c.name)) update([c.name]); break;
+      case 'force': ev.stopPropagation(); if (c && canForce(c) && !jobFor(c.name)) forceUpdate([c.name]); break;
+      case 'update-all': update(S.data.containers.filter(canUpdate).map(function (x) { return x.name; })); break;
       case 'console-window': if (c && typeof window.openTerminal === 'function') window.openTerminal('docker', c.name, c.shell || 'sh'); break;
       case 'console-reconnect': if (c) startConsole(c, true); break;
       case 'fulllog': if (c && typeof window.openTerminal === 'function') window.openTerminal('docker', c.name, '.log'); break;
@@ -1157,8 +1190,11 @@
   function load() {
     if (loading) return;
     loading = true;
+    var t0 = Date.now();
     api('state').done(function (r) {
       S.data = r;
+      T.jobs.forEach(function (j) { if (j.refreshing && j.refreshing <= t0) j.refreshing = 0; });
+      queueSig = '';
       S.data.networks = r.networks || {};
       if (S.view === 'logos') { loadIcons(); }
       render();
