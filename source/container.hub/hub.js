@@ -17,7 +17,8 @@
     data: null, stats: {}, hist: {}, view: view, q: '', group: store.get('group', 'folder'),
     collapsed: store.get('collapsed', {}), filter: 'all', sort: store.get('sort', ['name', 1]),
     checked: {}, sel: null, tab: 'info', log: '', logFor: '', tail: 200, icons: null, iconSettings: null, scan: null, busy: false,
-    panelW: store.get('panelW', 520), consoleFor: '', liveLog: false, drag: null
+    panelW: store.get('panelW', 520), consoleFor: '', liveLog: false, drag: null,
+    diag: null, diagFor: '', follow: false, failed: {}
   };
 
   /* ---------- helpers ---------- */
@@ -76,6 +77,26 @@
     if (c.running) return { k: 'ok', t: 'running' };
     if (c.autostart) return { k: 'bad', t: c.exit ? 'exited with code ' + c.exit : 'not running' };
     return { k: 'off', t: 'stopped' };
+  }
+  // restarting containers count as "up": they need a Stop button, not a Start button
+  function isUp(c) { return c.running || c.state === 'restarting'; }
+  // plain words for the usual exit codes
+  function exitHint(code, oom) {
+    if (oom) return 'The container ran out of memory and was killed (OOM). Raise or remove its memory limit.';
+    return {
+      0: 'The main process ended normally. Some containers only run one task and then stop.',
+      1: 'The application ended with an error. The log below usually says why.',
+      2: 'Wrong use of a command or option (often a bad setting or argument).',
+      125: 'Docker could not start the container (e.g. a host path, port or network problem). See the error above.',
+      126: 'The start command exists but could not be run (permissions?).',
+      127: 'The start command was not found in the image.',
+      128: 'Invalid exit argument.',
+      130: 'Stopped with Ctrl+C (SIGINT).',
+      134: 'The application aborted (SIGABRT).',
+      137: 'Killed (SIGKILL), usually by "docker stop" after a timeout or because memory ran out.',
+      139: 'Crashed with a segmentation fault (SIGSEGV).',
+      143: 'Stopped with SIGTERM, normally by "docker stop".'
+    }[code] || (code > 128 ? 'Ended by signal ' + (code - 128) + '.' : '');
   }
   function since(iso) {
     var t = Date.parse(iso);
@@ -219,9 +240,9 @@
     if (bad.length) {
       h += '<div class="ch-alerts">' + bad.map(function (c) {
         var st = status(c);
-        return '<button type="button" class="ch-alert" data-act="open" data-n="' + esc(c.name) + '">' + avatar(c, 34, st.k) +
+        return '<button type="button" class="ch-alert" data-act="open" data-t="logs" data-n="' + esc(c.name) + '">' + avatar(c, 34, st.k) +
           '<span style="min-width:0;flex:1"><span class="t">' + esc(c.name) + '</span><br><span class="d">' + esc(st.t) + (c.autostart && !c.running ? ' · autostart is on' : '') + '</span></span>' +
-          '<span class="ch-btn sm">Details</span></button>';
+          '<span class="ch-btn sm">Why?</span></button>';
       }).join('') + '</div>';
     }
     $('#ch-summary').html(h);
@@ -282,7 +303,7 @@
         : '<span class="ch-muted ch-mono" title="Image tag">' + esc(tagOf(c.image)) + '</span>' +
           (canForce(c) ? '<button type="button" class="ch-forcebtn" data-act="force" data-n="' + esc(c.name) + '" title="Pull ' + esc(tagOf(c.image)) + ' again and recreate the container">' + I.restart + ' Force update</button>' : '')) + '</td>' +
       '<td class="c-act">' +
-        (c.running ? '<button type="button" class="ch-ibtn" data-act="do" data-a="stop" data-n="' + esc(c.name) + '" aria-label="Stop ' + esc(c.name) + '" title="Stop">' + I.stop + '</button>'
+        (isUp(c) ? '<button type="button" class="ch-ibtn" data-act="do" data-a="stop" data-n="' + esc(c.name) + '" aria-label="Stop ' + esc(c.name) + '" title="Stop">' + I.stop + '</button>'
                    : '<button type="button" class="ch-ibtn" data-act="do" data-a="start" data-n="' + esc(c.name) + '" aria-label="Start ' + esc(c.name) + '" title="Start">' + I.play + '</button>') +
         '<button type="button" class="ch-ibtn" data-act="do" data-a="restart" data-n="' + esc(c.name) + '" aria-label="Restart ' + esc(c.name) + '" title="Restart">' + I.restart + '</button>' +
         (c.url && c.running ? '<a class="ch-ibtn" href="' + esc(c.url) + '" target="_blank" rel="noopener" aria-label="Open WebUI of ' + esc(c.name) + '" title="WebUI" data-act="noop">' + I.ext + '</a>' : '<span class="ch-ibtn ph"></span>') +
@@ -604,7 +625,7 @@
     var st = status(c), m = memOf(c), s = S.stats[c.name];
     var dependents = S.data.containers.filter(function (x) { return x.netmode === 'container:' + c.name; });
     function btn(a, x, label, cls) { return '<button type="button" class="ch-btn sm ' + (cls || '') + '" data-act="' + a + '" data-a="' + x + '" data-n="' + esc(c.name) + '">' + label + '</button>'; }
-    var acts = (c.running
+    var acts = (isUp(c)
       ? btn('do', 'stop', I.stop + ' Stop') + btn('do', 'restart', I.restart + ' Restart') + (c.paused ? btn('do', 'resume', 'Resume') : btn('do', 'pause', 'Pause'))
       : btn('do', 'start', I.play + ' Start')) +
       (c.url && c.running ? '<a class="ch-btn sm" href="' + esc(c.url) + '" target="_blank" rel="noopener">' + I.ext + ' WebUI</a>' : '') +
@@ -619,9 +640,11 @@
     }
     var body;
     if (S.tab === 'logs') {
-      body = '<div class="ch-logbar"><button type="button" class="ch-btn sm" data-act="logs" data-n="' + esc(c.name) + '">' + I.restart + ' Refresh</button>' +
+      body = '<div id="ch-diag">' + diagBox(c) + '</div>' +
+        '<div class="ch-logbar"><button type="button" class="ch-btn sm" data-act="logs" data-n="' + esc(c.name) + '">' + I.restart + ' Refresh</button>' +
+        '<label class="ch-muted" title="Reload the log every 3 seconds. Stays open even when the container stops."><input type="checkbox" data-act="follow"' + (S.follow ? ' checked' : '') + '> Auto-refresh</label>' +
         '<label class="ch-muted">Lines <select data-act="tail" aria-label="Number of log lines">' + [100, 200, 500, 1000, 2000].map(function (n) { return '<option' + (S.tail === n ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select></label>' +
-        '<span class="ch-grow"></span><button type="button" class="ch-btn sm" data-act="fulllog" data-n="' + esc(c.name) + '" title="Follow the log live in a separate window">' + I.ext + ' Live in window</button></div>' +
+        '<span class="ch-grow"></span><button type="button" class="ch-btn sm" data-act="fulllog" data-n="' + esc(c.name) + '" title="Follow the log live in Unraid\'s log window (it closes when the container stops – use Auto-refresh here for that)">' + I.ext + ' Live in window</button></div>' +
         '<pre class="ch-log" id="ch-log">' + (S.logFor === c.name ? esc(S.log) || 'No output.' : 'Loading …') + '</pre>';
     } else if (S.tab === 'console') {
       body = c.running
@@ -633,6 +656,8 @@
     } else {
       body = '<dl class="ch-dl">' +
         '<dt>Status</dt><dd class="k-' + st.k + '"><span class="ch-st">' + esc(st.t) + '</span>' + (c.running && since(c.started) ? ' · up ' + since(c.started) : (!c.running && since(c.finished) ? ' · stopped ' + since(c.finished) + ' ago' : '')) + (c.restarts ? ' · ' + c.restarts + ' restarts' : '') + '</dd>' +
+        (st.k === 'bad' || c.error || S.failed[c.name] ? '<dt></dt><dd>' + (c.error ? '<span class="k-bad">' + esc(c.error) + '</span><br>' : '') +
+          '<button type="button" class="ch-btn sm" data-act="dtab" data-t="logs">Why? Show log and exit code</button></dd>' : '') +
         '<dt>Autostart</dt><dd><label class="ch-switch"><input type="checkbox" data-act="autostart" data-n="' + esc(c.name) + '"' + (c.autostart ? ' checked' : '') + '><span></span>' + (c.autostart ? 'on' : 'off') + '</label></dd>' +
         (hasFolders() ? folderRow(c) : '') +
         '<dt>Image</dt><dd class="ch-mono">' + esc(c.image) + '</dd>' +
@@ -677,6 +702,60 @@
     return '<dt>Folder</dt><dd><span class="ch-folderpick"><select data-act="folder-set" data-n="' + esc(c.name) + '" aria-label="Folder of ' + esc(c.name) + '">' + folderOptions(f ? f.id : '') + '</select>' +
       newFolderBox([c.name]) + '</span>' + (rx ? '<br><span class="ch-muted" style="font-size:12px">via the folder regex of ' + esc(f.name) + '</span>' : '') + '</dd>';
   }
+  // "why did it stop?" box above the log: exit code, Docker's error, OOM, restart loop
+  function diagBox(c) {
+    var d = S.diagFor === c.name && S.diag ? S.diag : null;
+    var f = S.failed[c.name];
+    var restarting = d ? d.restarting : c.state === 'restarting';
+    var running = d ? d.running : (c.running && !restarting);
+    var code = d ? d.exit : c.exit, error = d ? d.error : c.error, oom = d ? d.oom : c.oom;
+    var restarts = d ? d.restarts : c.restarts;
+    var rows = [];
+    if (f && f.msg) rows.push(['Start error', f.msg]);
+    if (error) rows.push(['Docker error', error]);
+    if (!running && (code || oom || restarting || f)) {
+      var hint = exitHint(code, oom);
+      rows.push(['Exit code', code + (hint ? ' – ' + hint : '')]);
+    }
+    if (restarting || restarts) rows.push(['Restarts', restarts + (d && d.policy ? ' (restart policy: ' + d.policy + ')' : '')]);
+    if (d && d.finished && !running && since(d.finished)) rows.push(['Last stop', since(d.finished) + ' ago']);
+    if (d && d.health === 'unhealthy' && d.health_log) rows.push(['Health check', d.health_log]);
+    if (!rows.length) return '';
+    var title = restarting ? c.name + ' is stuck in a restart loop'
+      : f ? c.name + ' did not start'
+      : !running ? c.name + ' is not running' : c.name + ' has a problem';
+    return '<div class="ch-diag" role="status"><b>' + esc(title) + '</b>' +
+      '<dl>' + rows.map(function (r) { return '<dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) + '</dd>'; }).join('') + '</dl>' +
+      (restarting ? '<p>Docker keeps starting it again. The log below shows the output of the last attempts. <b>Stop</b> ends the loop so you can read it in peace.</p>' : '') +
+      (f ? '<button type="button" class="ch-btn sm" data-act="diag-dismiss" data-n="' + esc(c.name) + '">Dismiss</button>' : '') + '</div>';
+  }
+  function updateDiag(c) {
+    var el = document.getElementById('ch-diag');
+    if (el && S.sel === c.name && S.tab === 'logs') el.innerHTML = diagBox(c);
+  }
+  setInterval(function () {
+    if (!S.follow || document.hidden || S.tab !== 'logs' || !S.sel) return;
+    loadLogs(S.sel, true);
+  }, 3000);
+  // after a start: if the container is down again a few seconds later, keep the reason on screen
+  function watchStart(c, startErr) {
+    if (startErr) { failedStart(c, startErr); return; }
+    setTimeout(function () {
+      api('diag', { name: c.name }).done(function (r) {
+        var d = r.diag;
+        if (d && (d.restarting || (!d.running && (d.exit !== 0 || d.error || d.oom)))) failedStart(c, '', d);
+      });
+    }, 5000);
+  }
+  function failedStart(c, msg, d) {
+    S.failed[c.name] = { msg: msg || '', at: Date.now() };
+    if (d) { S.diag = d; S.diagFor = c.name; }
+    if (d && d.restarting) S.follow = true;
+    toast(c.name + (d && d.restarting ? ' keeps restarting' : ' stopped right after starting') + ' – the log stays open in the details panel', true);
+    if (S.sel !== c.name) { if (S.tab === 'console') S.consoleFor = ''; }
+    S.tab = 'logs'; S.logFor = '';
+    openDrawer(c.name);
+  }
   function startConsole(c, force) {
     var n = termName(c.name);
     S.consoleFor = c.name;
@@ -701,14 +780,24 @@
     $('tr.row.sel, .ch-nitem.sel').removeClass('sel');
   }
   function cssEsc(s) { return String(s).replace(/["\\]/g, '\\$&'); }
-  function loadLogs(n) {
+  var logBusy = false;
+  function loadLogs(n, quiet) {
+    if (logBusy) return;
+    logBusy = true;
     api('logs', { name: n, tail: S.tail }).done(function (r) {
       S.log = r.log; S.logFor = n;
+      if (r.diag) { S.diag = r.diag; S.diagFor = n; }
       if (S.sel === n && S.tab === 'logs') {
+        var c = byName(n);
+        if (c) updateDiag(c);
         var el = document.getElementById('ch-log');
-        if (el) { el.textContent = r.log || 'No output.'; var b = el.parentNode; b.scrollTop = b.scrollHeight; }
+        if (el) {
+          var b = el.parentNode, atEnd = !quiet || b.scrollHeight - b.scrollTop - b.clientHeight < 40;
+          if (el.textContent !== (r.log || 'No output.')) el.textContent = r.log || 'No output.';
+          if (atEnd) b.scrollTop = b.scrollHeight;
+        }
       }
-    }).fail(function (x) { toast(err(x), true); });
+    }).fail(function (x) { if (!quiet) toast(err(x), true); }).always(function () { logBusy = false; });
   }
 
   // drag the left edge of the panel to resize it
@@ -743,8 +832,11 @@
   function act(c, a) {
     return unraid(EVENTS, { action: a, container: c.id }).then(function (r) {
       var res = typeof r === 'string' ? (function () { try { return JSON.parse(r); } catch (e) { return {}; } })() : r;
-      if (res && res.success && res.success !== true) toast(c.name + ': ' + res.success, true);
-      if (res && res.error) toast(c.name + ': ' + res.error, true);
+      var msg = (res && res.success && res.success !== true ? res.success : '') || (res && res.error) || '';
+      if (msg) toast(c.name + ': ' + msg, true);
+      if (a === 'start' || a === 'restart') watchStart(c, msg);
+    }, function (x) {
+      if (a === 'start' || a === 'restart') watchStart(c, err(x));
     });
   }
   function seq(list, fn) {
@@ -967,7 +1059,7 @@
   $(root).on('click', '[data-act]', function (ev) {
     var el = $(this), a = el.data('act'), n = el.data('n') != null ? String(el.data('n')) : '', c = n ? byName(n) : null;
     if (a === 'noop') { ev.stopPropagation(); return; }
-    if (a === 'check' || a === 'check-all' || a === 'autostart' || a === 'icon-setting' || a === 'tail' || a === 'group' || a === 'folder-set' || a === 'bulk-folder') { ev.stopPropagation(); return; }
+    if (a === 'check' || a === 'check-all' || a === 'autostart' || a === 'icon-setting' || a === 'tail' || a === 'follow' || a === 'group' || a === 'folder-set' || a === 'bulk-folder') { ev.stopPropagation(); return; }
     switch (a) {
       case 'view': S.view = el.data('v'); store.set('view', S.view); if (S.view === 'logos') S.icons = null; render(); break;
       case 'kpi': S.view = 'list'; store.set('view', 'list'); S.filter = S.filter === el.data('f') ? 'all' : el.data('f'); render(); break;
@@ -987,7 +1079,13 @@
         else if (a === 'group-stop') runMany(gs.items.filter(function (x) { return x.running; }), 'stop', 'Stopping');
         else update(gs.items.filter(canUpdate).map(function (x) { return x.name; }));
         break;
-      case 'open': if (n) openDrawer(n); break;
+      case 'open':
+        if (!n) break;
+        if (el.data('t') && S.sel !== n) { S.tab = el.data('t'); S.consoleFor = ''; S.logFor = ''; }
+        if (el.data('t') === 'logs' && c && c.state === 'restarting') S.follow = true;
+        openDrawer(n);
+        break;
+      case 'diag-dismiss': if (n) { delete S.failed[n]; renderDrawer(false); } break;
       case 'close': closeDrawer(); break;
       case 'dtab': S.tab = el.data('t'); if (S.tab !== 'console') S.consoleFor = ''; renderDrawer(false); break;
       case 'do':
@@ -1123,6 +1221,7 @@
       folderApi('folder_update', pp);
     }
     else if (a === 'tail') { S.tail = +this.value; S.logFor = ''; renderDrawer(false); }
+    else if (a === 'follow') { S.follow = this.checked; if (S.follow && S.sel) loadLogs(S.sel, true); }
     else if (a === 'autostart') {
       var c = byName(n), on2 = this.checked;
       unraid(UPDCFG, { action: 'autostart', container: encodeURIComponent(n), auto: on2 ? 'true' : 'false', wait: c ? c.wait : '' })

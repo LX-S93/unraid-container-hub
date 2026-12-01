@@ -66,6 +66,8 @@ function ch_inspect() {
       'finished' => $c['State']['FinishedAt'] ?? '',
       'exit' => (int)($c['State']['ExitCode'] ?? 0),
       'restarts' => (int)($c['RestartCount'] ?? 0),
+      'error' => (string)($c['State']['Error'] ?? ''),
+      'oom' => !empty($c['State']['OOMKilled']),
       'mem_limit' => intdiv((int)($c['HostConfig']['Memory'] ?? 0), 1048576),
       'source' => $c['Config']['Labels']['org.opencontainers.image.source'] ?? '',
       'mounts' => $mounts,
@@ -132,6 +134,7 @@ function ch_state() {
       'state' => $x['status'] ?? ($c['Running'] ? 'running' : 'exited'),
       'health' => $x['health'] ?? '', 'started' => $x['started'] ?? '', 'finished' => $x['finished'] ?? '',
       'exit' => $x['exit'] ?? 0, 'restarts' => $x['restarts'] ?? 0,
+      'error' => $x['error'] ?? '', 'oom' => $x['oom'] ?? false,
       'autostart' => array_key_exists($n, $auto), 'wait' => $auto[$n] ?? '',
       'update' => ($i['updated'] ?? '') === 'false',
       'managed' => $c['Manager'] ?: '', 'compose' => $c['ComposeProject'] ?? '',
@@ -175,6 +178,25 @@ function ch_logs($name, $tail) {
   $o = preg_replace('/\x1b\[[0-9;?]*[A-Za-z]/', '', (string)$o);
   if (strlen($o) > 400000) $o = substr($o, -400000);
   return $o;
+}
+
+// why a container is not running: state of one container straight from docker inspect
+function ch_diag($name) {
+  $o = shell_exec('docker inspect --type container ' . escapeshellarg($name) . ' 2>/dev/null');
+  $c = (json_decode((string)$o, true) ?: [])[0] ?? null;
+  if (!$c) return null;
+  $s = $c['State'] ?? [];
+  return [
+    'status' => $s['Status'] ?? '', 'running' => !empty($s['Running']) && empty($s['Restarting']),
+    'restarting' => !empty($s['Restarting']), 'exit' => (int)($s['ExitCode'] ?? 0),
+    'error' => (string)($s['Error'] ?? ''), 'oom' => !empty($s['OOMKilled']),
+    'started' => $s['StartedAt'] ?? '', 'finished' => $s['FinishedAt'] ?? '',
+    'health' => $s['Health']['Status'] ?? '',
+    'health_log' => trim((string)(($hl = $s['Health']['Log'] ?? []) ? (end($hl)['Output'] ?? '') : '')),
+    'restarts' => (int)($c['RestartCount'] ?? 0),
+    'policy' => $c['HostConfig']['RestartPolicy']['Name'] ?? '',
+    'time' => time(),
+  ];
 }
 
 // ---------- templates ----------

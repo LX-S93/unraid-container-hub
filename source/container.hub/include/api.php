@@ -17,7 +17,9 @@ try {
     case 'stats':
       ch_out(['stats' => ch_stats(), 'time' => time()]);
     case 'logs':
-      ch_out(['log' => ch_logs(ch_req('name'), ch_req('tail', '200'))]);
+      ch_out(['log' => ch_logs(ch_req('name'), ch_req('tail', '200')), 'diag' => ch_diag(ch_req('name'))]);
+    case 'diag':
+      ch_out(['diag' => ch_diag(ch_req('name'))]);
     case 'icon':
       $f = CH_CFG . '/icons/' . ch_iconfile(ch_req('name'));
       if (!is_file($f)) { http_response_code(404); exit; }
