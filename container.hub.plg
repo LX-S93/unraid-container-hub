@@ -2,8 +2,8 @@
 <!DOCTYPE PLUGIN [
 <!ENTITY name      "container.hub">
 <!ENTITY author    "LX-S93">
-<!ENTITY version   "2026.12.01.1">
-<!ENTITY md5       "9716a34ce4a2ad26d8ca563897eb36d9">
+<!ENTITY version   "2026.12.01.2">
+<!ENTITY md5       "0c1a7b9836aacd5c27125ceb94318ea3">
 <!ENTITY github    "LX-S93/unraid-container-hub">
 <!ENTITY gitURL    "https://raw.githubusercontent.com/&github;/main">
 <!ENTITY pluginURL "&gitURL;/&name;.plg">
@@ -13,6 +13,11 @@
 <PLUGIN name="&name;" author="&author;" version="&version;" pluginURL="&pluginURL;" support="https://github.com/&github;/issues" project="https://github.com/&github;" min="7.0.0" icon="cubes" launch="Docker">
 
 <CHANGES>
+### 2026.12.01.2
+- See why a container does not start: the Logs tab shows a box with Docker's error message, the exit code in plain words, out-of-memory kills, restart count and restart policy
+- Works for stopped containers and for containers stuck in a restart loop; "Auto-refresh" reloads the log every 3 seconds and never closes on its own
+- If a container stops again right after Start or Restart (or Docker refuses to start it), the details panel opens on the Logs tab and keeps the reason on screen until you dismiss it
+- Containers in a restart loop get a Stop button instead of Start; "Needs attention" entries open the log directly ("Why?")
 ### 2026.12.01.1
 - Containers that are waiting in the update queue or being updated can no longer be updated twice: their Update button is locked and shows "Queued" or "Updating…" until the update is done
 - "Update all", group and bulk updates skip containers that are already in the queue
