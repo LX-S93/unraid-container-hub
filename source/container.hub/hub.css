@@ -170,6 +170,8 @@
 .ch-table tr.row.k-bad td.c-chk{box-shadow:inset 3px 0 0 var(--bad)}
 .ch .ch-updbtn{display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 11px;border-radius:13px;border:0;background:var(--upd);color:#fff;font-weight:600;font-size:12px;cursor:pointer;line-height:1}
 .ch .ch-updbtn:hover{filter:brightness(1.1)}
+.ch .ch-updbtn.pending,.ch .ch-btn.upd.pending{background:var(--upd-bg);border-color:transparent;color:var(--upd-tx);cursor:default;filter:none;opacity:1;white-space:nowrap}
+.ch .ch-updbtn.pending .ch-tt-spin,.ch .ch-btn.pending .ch-tt-spin{display:inline-block;width:10px;height:10px;border-color:var(--gline);border-top-color:var(--upd)}
 .ch .ch-forcebtn{display:flex;align-items:center;gap:4px;margin:3px 0 0;padding:0;border:0;background:none;color:var(--mu);font-size:12px;line-height:1.2;cursor:pointer;white-space:nowrap}
 .ch .ch-forcebtn svg{width:11px;height:11px}
 .ch .ch-forcebtn:hover,.ch .ch-forcebtn:focus-visible{color:var(--upd-tx);text-decoration:underline}

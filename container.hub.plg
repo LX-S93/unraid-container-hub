@@ -2,8 +2,8 @@
 <!DOCTYPE PLUGIN [
 <!ENTITY name      "container.hub">
 <!ENTITY author    "LX-S93">
-<!ENTITY version   "2026.12.01">
-<!ENTITY md5       "0484a901352cc5848795cdbf79327823">
+<!ENTITY version   "2026.12.01.1">
+<!ENTITY md5       "9716a34ce4a2ad26d8ca563897eb36d9">
 <!ENTITY github    "LX-S93/unraid-container-hub">
 <!ENTITY gitURL    "https://raw.githubusercontent.com/&github;/main">
 <!ENTITY pluginURL "&gitURL;/&name;.plg">
@@ -13,6 +13,9 @@
 <PLUGIN name="&name;" author="&author;" version="&version;" pluginURL="&pluginURL;" support="https://github.com/&github;/issues" project="https://github.com/&github;" min="7.0.0" icon="cubes" launch="Docker">
 
 <CHANGES>
+### 2026.12.01.1
+- Containers that are waiting in the update queue or being updated can no longer be updated twice: their Update button is locked and shows "Queued" or "Updating…" until the update is done
+- "Update all", group and bulk updates skip containers that are already in the queue
 ### 2026.12.01
 - Container Hub has its own folders now, the Folder View plugin is no longer needed
 - New "Folders" page: create, rename, sort, delete folders, set a logo and an optional matching rule; take containers out with one click
