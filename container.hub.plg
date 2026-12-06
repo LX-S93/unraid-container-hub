@@ -2,8 +2,8 @@
 <!DOCTYPE PLUGIN [
 <!ENTITY name      "container.hub">
 <!ENTITY author    "LX-S93">
-<!ENTITY version   "2026.12.01.2">
-<!ENTITY md5       "0c1a7b9836aacd5c27125ceb94318ea3">
+<!ENTITY version   "2026.12.06">
+<!ENTITY md5       "77f68259ab4d6c222f2e798f95dc51db">
 <!ENTITY github    "LX-S93/unraid-container-hub">
 <!ENTITY gitURL    "https://raw.githubusercontent.com/&github;/main">
 <!ENTITY pluginURL "&gitURL;/&name;.plg">
@@ -13,6 +13,11 @@
 <PLUGIN name="&name;" author="&author;" version="&version;" pluginURL="&pluginURL;" support="https://github.com/&github;/issues" project="https://github.com/&github;" min="7.0.0" icon="cubes" launch="Docker">
 
 <CHANGES>
+### 2026.12.06
+- Remove containers right in Container Hub: "Remove" button in the details panel and for selected containers (several at once)
+- Asks first, with "also remove the image" (on by default); running containers are stopped cleanly before they are removed
+- An image is only removed when no other container still uses it; volumes, appdata and the Unraid template stay, so a container can be added again later
+- Removed containers are taken out of their folders
 ### 2026.12.01.2
 - See why a container does not start: the Logs tab shows a box with Docker's error message, the exit code in plain words, out-of-memory kills, restart count and restart policy
 - Works for stopped containers and for containers stuck in a restart loop; "Auto-refresh" reloads the log every 3 seconds and never closes on its own
