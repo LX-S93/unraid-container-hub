@@ -129,7 +129,7 @@ function ch_state() {
     if (!$icon && !empty($i['icon']) && strpos($i['icon'], 'question.png') === false) { $icon = $i['icon']; $iconSrc = 'unraid'; }
     if (!$icon) $missing++;
     $list[] = [
-      'id' => $c['Id'], 'name' => $n, 'image' => $c['Image'],
+      'id' => $c['Id'], 'name' => $n, 'image' => $c['Image'], 'image_id' => $c['ImageId'] ?? '',
       'running' => (bool)$c['Running'], 'paused' => (bool)$c['Paused'],
       'state' => $x['status'] ?? ($c['Running'] ? 'running' : 'exited'),
       'health' => $x['health'] ?? '', 'started' => $x['started'] ?? '', 'finished' => $x['finished'] ?? '',

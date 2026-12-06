@@ -64,6 +64,7 @@
     up: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>',
     close: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>',
     ext: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
+    trash: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>',
     term: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m5 8 4 4-4 4M12 17h7"/></svg>',
     edit: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>'
   };
@@ -346,6 +347,7 @@
       '<button type="button" class="ch-btn sm" data-act="bulk" data-a="force" title="Pull the image again and recreate, even without a newer version">Force update</button>' +
       (hasFolders() ? '<span class="ch-folderpick"><select data-act="bulk-folder" aria-label="Move the selected containers to a folder">' + folderOptions('', 'Move to folder …') + '</select>' +
         newFolderBox(Object.keys(S.checked).filter(function (n) { return S.checked[n]; })) + '</span>' : '') +
+      '<button type="button" class="ch-btn sm danger" data-act="bulk" data-a="remove" title="Remove the selected containers (optionally with their images)">' + I.trash + ' Remove</button>' +
       '<button type="button" class="ch-btn sm" data-act="uncheck">Clear</button></span>' : '';
     var sk = S.sort[0], sd = S.sort[1];
     function th(k, label, cls) { return '<th class="sort ' + cls + '" data-act="sort" data-k="' + k + '" aria-sort="' + (sk === k ? (sd > 0 ? 'ascending' : 'descending') : 'none') + '">' + label + (sk === k ? (sd > 0 ? ' ▲' : ' ▼') : '') + '</th>'; }
@@ -631,7 +633,8 @@
       (c.url && c.running ? '<a class="ch-btn sm" href="' + esc(c.url) + '" target="_blank" rel="noopener">' + I.ext + ' WebUI</a>' : '') +
       (c.template ? btn('edit', '', I.edit + ' Edit') : '') +
       (jobFor(c.name) ? '<button type="button" class="ch-btn sm upd pending" disabled title="' + pendingTitle(jobFor(c.name)) + '">' + pendingLabel(jobFor(c.name)) + '</button>'
-        : c.update ? btn('update', '', I.up + ' Update to newest ' + esc(tagOf(c.image)), 'upd') : (canForce(c) ? btn('force', '', I.restart + ' Force update') : ''));
+        : c.update ? btn('update', '', I.up + ' Update to newest ' + esc(tagOf(c.image)), 'upd') : (canForce(c) ? btn('force', '', I.restart + ' Force update') : '')) +
+      (jobFor(c.name) ? '' : btn('remove', '', I.trash + ' Remove', 'danger'));
 
     // the console tab keeps its iframe alive across re-renders
     if (!open && S.tab === 'console' && S.consoleFor === c.name && $('#ch-console').length) {
@@ -849,6 +852,70 @@
     toast(label + ' ' + list.length + ' container' + (list.length > 1 ? 's' : '') + ' …');
     seq(list, function (c) { return act(c, a); }).always(function () { load(); });
   }
+  /* ---------- remove containers ---------- */
+  // Uses Unraid's own Events.php (remove_container / remove_image), like the Docker tab. Running
+  // containers are stopped first so they shut down cleanly. The Unraid template stays, so a
+  // container can be added again later (Apps › Previous Apps, or Add Container › template).
+  // An image is only removed when no other container uses it any more.
+  function eventOk(r) {
+    var res = typeof r === 'string' ? (function () { try { return JSON.parse(r); } catch (e) { return {}; } })() : r;
+    return res && res.success === true ? '' : String((res && (res.success || res.error)) || 'Unknown error');
+  }
+  function removeContainers(list) {
+    var skipped = list.filter(function (c) { return jobFor(c.name); });
+    list = list.filter(function (c) { return !jobFor(c.name); });
+    if (!list.length) { toast('Containers that are being updated cannot be removed now', true); return; }
+    var many = list.length > 1, what = many ? list.length + ' containers' : list[0].name;
+    var running = list.filter(function (c) { return c.running; }).length;
+    var names = list.map(function (c) { return esc(c.name); });
+    var text = (many ? '<div style="max-height:140px;overflow:auto;margin-bottom:8px">' + names.join(', ') + '</div>' : '') +
+      (running ? '<p>' + (running === list.length ? (many ? 'They are' : 'It is') : running + ' of them ' + (running > 1 ? 'are' : 'is')) + ' running and will be stopped first.</p>' : '') +
+      (skipped.length ? '<p>' + skipped.length + ' container' + (skipped.length > 1 ? 's are' : ' is') + ' being updated and stay' + (skipped.length > 1 ? '' : 's') + '.</p>' : '') +
+      '<p><label><input id="ch-rmimg" type="checkbox" checked style="display:inline;width:auto;height:auto;margin:0 6px 0 0">also remove the image' + (many ? 's' : '') + '</label></p>' +
+      '<p style="font-size:12px;opacity:.75">Volumes and appdata are kept. The Unraid template stays, so you can add ' + (many ? 'them' : 'it') + ' again later.</p>';
+    var go = function (withImages) { doRemove(list, withImages); };
+    if (typeof window.swal === 'function') {
+      window.swal({ title: 'Remove ' + what + '?', text: text, html: true, type: 'warning', showCancelButton: true, confirmButtonText: 'Remove', cancelButtonText: 'Cancel', closeOnConfirm: true },
+        function (ok) { if (ok) { var img = $('#ch-rmimg').prop('checked'); go(img !== false); } });
+    } else if (window.confirm('Remove ' + what + '?\n\nThe image' + (many ? 's are' : ' is') + ' removed too, volumes and appdata are kept.')) go(true);
+  }
+  function doRemove(list, withImages) {
+    var gone = {}, failed = [];
+    list.forEach(function (c) { delete S.checked[c.name]; });
+    toast('Removing ' + (list.length > 1 ? list.length + ' containers' : list[0].name) + ' …');
+    seq(list, function (c) {
+      var stop = c.running ? unraid(EVENTS, { action: 'stop', container: c.id }).then(null, function () { return $.Deferred().resolve().promise(); }) : $.Deferred().resolve().promise();
+      return stop.then(function () {
+        return unraid(EVENTS, { action: 'remove_container', container: c.id, name: c.name }).then(function (r) {
+          var e = eventOk(r);
+          if (e) failed.push(c.name + ': ' + e); else gone[c.name] = c;
+        }, function (x) { failed.push(c.name + ': ' + err(x)); });
+      });
+    }).then(function () {
+      var removed = Object.keys(gone);
+      if (!withImages || !removed.length) return removed;
+      // images still used by a container that stays are left alone
+      var used = {};
+      S.data.containers.forEach(function (x) { if (!gone[x.name] && x.image_id) used[x.image_id] = 1; });
+      var imgs = [];
+      removed.forEach(function (n) { var id = gone[n].image_id; if (id && !used[id] && imgs.indexOf(id) < 0) imgs.push(id); });
+      return seq(imgs, function (id) {
+        return unraid(EVENTS, { action: 'remove_image', image: id }).then(function (r) {
+          var e = eventOk(r); if (e) failed.push('Image ' + id.replace(/^sha256:/, '').slice(0, 12) + ': ' + e);
+        }, function (x) { failed.push('Image: ' + err(x)); });
+      }).then(function () { return removed; });
+    }).then(function (removed) {
+      if (S.sel && gone[S.sel]) closeDrawer();
+      // take them out of their folders, so a new container with the same name does not land there by surprise
+      var inFolder = removed.filter(function (n) { return (S.data.folders || []).some(function (f) { return (f.containers || []).indexOf(n) >= 0; }); });
+      var done = inFolder.length ? apiPost('folder_move', { names: inFolder, folder: '' }) : $.Deferred().resolve().promise();
+      return done.then(null, function () { return $.Deferred().resolve().promise(); }).then(function () {
+        if (removed.length) toast((removed.length > 1 ? removed.length + ' containers' : removed[0]) + ' removed' + (withImages ? ' (with image' + (removed.length > 1 ? 's' : '') + ')' : ''));
+        if (failed.length) toast('Not removed – ' + failed.join(' · '), true);
+      });
+    }).always(function () { load(); });
+  }
+
   /* ---------- updates in the background (task window + tray at the bottom) ---------- */
   // Unraid 7.4+ has its own task tray: there openDocker() can be minimized and recalled natively.
   // On older versions the update window is a modal that blocks the page until it is done, so
@@ -1103,6 +1170,7 @@
         var sel = S.data.containers.filter(function (x) { return S.checked[x.name]; }), ba = el.data('a');
         if (ba === 'update') update(sel.filter(canUpdate).map(function (x) { return x.name; }));
         else if (ba === 'force') forceUpdate(sel.filter(function (x) { return canForce(x) && !jobFor(x.name); }).map(function (x) { return x.name; }));
+        else if (ba === 'remove') removeContainers(sel);
         else runMany(sel.filter(function (x) { return ba === 'start' ? !x.running : x.running; }), ba, { start: 'Starting', stop: 'Stopping', restart: 'Restarting' }[ba]);
         break;
       case 'uncheck': S.checked = {}; render(); break;
@@ -1115,6 +1183,7 @@
       case 'folder-cancel':
         render();
         break;
+      case 'remove': ev.stopPropagation(); if (c) removeContainers([c]); break;
       case 'update': ev.stopPropagation(); if (c && !jobFor(c.name)) update([c.name]); break;
       case 'force': ev.stopPropagation(); if (c && canForce(c) && !jobFor(c.name)) forceUpdate([c.name]); break;
       case 'update-all': update(S.data.containers.filter(canUpdate).map(function (x) { return x.name; })); break;
