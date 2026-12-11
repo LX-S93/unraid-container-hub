@@ -631,7 +631,7 @@
       ? btn('do', 'stop', I.stop + ' Stop') + btn('do', 'restart', I.restart + ' Restart') + (c.paused ? btn('do', 'resume', 'Resume') : btn('do', 'pause', 'Pause'))
       : btn('do', 'start', I.play + ' Start')) +
       (c.url && c.running ? '<a class="ch-btn sm" href="' + esc(c.url) + '" target="_blank" rel="noopener">' + I.ext + ' WebUI</a>' : '') +
-      (c.template ? btn('edit', '', I.edit + ' Edit') : '') +
+      (c.template ? btn('edit', '', I.edit + ' Edit') + btn('edit', 'text', I.edit + ' Edit as text') : '') +
       (jobFor(c.name) ? '<button type="button" class="ch-btn sm upd pending" disabled title="' + pendingTitle(jobFor(c.name)) + '">' + pendingLabel(jobFor(c.name)) + '</button>'
         : c.update ? btn('update', '', I.up + ' Update to newest ' + esc(tagOf(c.image)), 'upd') : (canForce(c) ? btn('force', '', I.restart + ' Force update') : '')) +
       (jobFor(c.name) ? '' : btn('remove', '', I.trash + ' Remove', 'danger'));
@@ -1190,7 +1190,7 @@
       case 'console-window': if (c && typeof window.openTerminal === 'function') window.openTerminal('docker', c.name, c.shell || 'sh'); break;
       case 'console-reconnect': if (c) startConsole(c, true); break;
       case 'fulllog': if (c && typeof window.openTerminal === 'function') window.openTerminal('docker', c.name, '.log'); break;
-      case 'edit': if (c && c.template) location.href = '/Docker/UpdateContainer?xmlTemplate=edit:' + encodeURIComponent(c.template); break;
+      case 'edit': if (c && c.template) location.href = '/Docker/UpdateContainer?xmlTemplate=edit:' + encodeURIComponent(c.template) + (el.data('a') === 'text' ? '#text' : ''); break;
       case 'logs': if (c) { S.logFor = ''; renderDrawer(false); } break;
       case 'icon-scan':
         S.busy = true; render();
