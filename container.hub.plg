@@ -2,8 +2,8 @@
 <!DOCTYPE PLUGIN [
 <!ENTITY name      "container.hub">
 <!ENTITY author    "LX-S93">
-<!ENTITY version   "2026.12.06">
-<!ENTITY md5       "77f68259ab4d6c222f2e798f95dc51db">
+<!ENTITY version   "2026.12.11">
+<!ENTITY md5       "093aa89a405b60cb1005d0f7986a89b3">
 <!ENTITY github    "LX-S93/unraid-container-hub">
 <!ENTITY gitURL    "https://raw.githubusercontent.com/&github;/main">
 <!ENTITY pluginURL "&gitURL;/&name;.plg">
@@ -13,6 +13,10 @@
 <PLUGIN name="&name;" author="&author;" version="&version;" pluginURL="&pluginURL;" support="https://github.com/&github;/issues" project="https://github.com/&github;" min="7.0.0" icon="cubes" launch="Docker">
 
 <CHANGES>
+### 2026.12.11
+- Edit container settings as text: "Edit as text" on Unraid's Edit/Add Container page (and in the details panel) shows all variables, paths, ports, labels and devices one per line, docker-run style
+- Add, change or delete lines, paste a .env file or load/save a .txt; "Check" lists what will be added, changed or removed before anything is touched
+- The text goes into Unraid's own form: names, descriptions and hidden settings are kept, and Unraid's Apply (or "Apply & recreate") saves the template and recreates the container
 ### 2026.12.06
 - Remove containers right in Container Hub: "Remove" button in the details panel and for selected containers (several at once)
 - Asks first, with "also remove the image" (on by default); running containers are stopped cleanly before they are removed

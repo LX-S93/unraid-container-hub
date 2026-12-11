@@ -1,0 +1,9 @@
+Menu="Buttons:198"
+Link="nav-user"
+---
+<?
+// Adds "Edit as text" to Unraid's Add/Update Container page (Docker tab, Apps tab)
+if (preg_match('~/(Add|Update)Container\b~', $_SERVER['REQUEST_URI'] ?? '')):
+?>
+<script src="<?autov('/plugins/container.hub/edit_text.js')?>"></script>
+<?endif;?>
